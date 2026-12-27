@@ -210,14 +210,15 @@ project-name = "Hello World!"
 
         options = Options.from_args(['-vv'])
 
-        assert options.verbosity == 3 
+        # ConfigArgParse < 1.10 also adds the config file value (3), >= 1.10 does not (2).
+        assert options.verbosity in (2, 3)
         assert options.intersphinx == [IntersphinxSource(source='https://docs.python.org/3/objects.inv', base_url=None),]
         assert options.projectname == "Hello World!"
         assert options.projectversion == "2050.4C"
 
         options = Options.from_args(['-vv', '--intersphinx=https://twistedmatrix.com/documents/current/api/objects.inv', '--intersphinx=https://urllib3.readthedocs.io/en/latest/objects.inv'])
 
-        assert options.verbosity == 3
+        assert options.verbosity in (2, 3)
         assert list(map(str, options.intersphinx)) == ["https://twistedmatrix.com/documents/current/api/objects.inv", "https://urllib3.readthedocs.io/en/latest/objects.inv"]
         assert options.projectname == "Hello World!"
         assert options.projectversion == "2050.4C"
