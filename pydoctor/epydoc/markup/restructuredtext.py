@@ -122,7 +122,7 @@ class OptimizedReporter(Reporter):
     isn't very fast about processing its own debug messages.
     """
 
-    def debug(self, *args: Any, **kwargs: Any) -> None: # type:ignore[override]
+    def debug(self, *args: Any, **kwargs: Any) -> None:
         pass
 
 class ParsedRstDocstring(ParsedDocstring):
