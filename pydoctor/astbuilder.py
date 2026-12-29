@@ -12,7 +12,6 @@ from typing import (
     Any, Callable, Collection, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple,
     Type, TypeVar, Union, Set, cast
 )
-
 from pydoctor import epydoc2stan, model, extensions
 from pydoctor.astutils import (is_none_literal, is_typing_annotation, is_using_annotations, is_using_typing_final, node2dottedname, node2fullname, 
                                is__name__equals__main__, unstring_annotation, upgrade_annotation, iterassign, extract_docstring_linenum, infer_type, get_parents,
@@ -87,8 +86,7 @@ _CONTROL_FLOW_BLOCKS:Tuple[Type[ast.stmt],...] = (ast.If, ast.While, ast.For, as
 """
 AST types that introduces a new control flow block, potentially conditionnal.
 """
-if sys.version_info >= (3, 10):
-    _CONTROL_FLOW_BLOCKS += (ast.Match,)
+_CONTROL_FLOW_BLOCKS += (ast.Match,)
 if sys.version_info >= (3, 11):
     _CONTROL_FLOW_BLOCKS += (ast.TryStar,)
 
