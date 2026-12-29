@@ -3,10 +3,12 @@ Various bits of reusable code related to L{ast.AST} node processing.
 """
 from __future__ import annotations
 
+import enum
 import inspect
 import sys
 from numbers import Number
-from typing import Any, Callable, Collection, Iterator, Optional, List, Iterable, Sequence, TYPE_CHECKING, Tuple, Union, cast
+from typing import (Any, Callable, Collection, Iterator, Optional, List, Iterable,
+                    Sequence, TYPE_CHECKING, Tuple, Union, Type, TypeVar, cast)
 from inspect import BoundArguments, Signature
 import ast
 
@@ -16,6 +18,9 @@ from pydoctor import visitor
 
 if TYPE_CHECKING:
     from pydoctor import model
+    from typing import Protocol, Literal
+else:
+    Protocol = Literal = object
 
 # AST visitors
 
@@ -88,6 +93,19 @@ def iterassign(node:_AssingT) -> Iterator[Optional[List[str]]]:
         dottedname = node2dottedname(target) 
         yield dottedname
 
+def iter_decorators(decorator_list:List[ast.expr], 
+                    ctx: model.Documentable) -> Iterator[tuple[str|None, ast.expr]]:
+    """
+    Utility function to iterate decorators.
+    """
+
+    for decnode in decorator_list:
+        namenode = decnode
+        if isinstance(namenode, ast.Call):
+            namenode = namenode.func
+        dottedname = node2fullname(namenode, ctx)
+        yield dottedname, decnode
+
 def node2dottedname(node: Optional[ast.AST]) -> Optional[List[str]]:
     """
     Resove expression composed by L{ast.Attribute} and L{ast.Name} nodes to a list of names. 
@@ -102,6 +120,17 @@ def node2dottedname(node: Optional[ast.AST]) -> Optional[List[str]]:
         return None
     parts.reverse()
     return parts
+
+def dottedname2node(parts:List[str]) -> Union[ast.Name, ast.Attribute]:
+    """
+    Reverse operation of L{node2dottedname}.
+    """
+    assert parts, "must not be empty"
+    
+    if len(parts)==1:
+        return ast.Name(parts[0], ast.Load())
+    else:
+        return ast.Attribute(dottedname2node(parts[:-1]), parts[-1], ast.Load())
 
 def node2fullname(expr: Optional[ast.AST], 
                   ctx: model.Documentable | None = None, 
@@ -213,6 +242,9 @@ def get_assign_docstring_node(assign:ast.Assign | ast.AnnAssign) -> Str | None:
 
     This helper function relies on the non-standard C{.parent} attribute on AST nodes
     to navigate upward in the tree and determine this node direct siblings.
+
+    @note: This does not validate whether there is a comment in between the assigment and the 
+        docstring node since the function operates on AST solely. Use L{has_comment_line} for that.
     """
     # this call raises an ValueError if we're doing something nasty with the ast... please report
     parent_node, fieldname = get_node_block(assign)
@@ -539,6 +571,113 @@ def extract_docstring(node: Str) -> Tuple[int, str]:
     lineno = extract_docstring_linenum(node)
     return lineno, inspect.cleandoc(value)
 
+def safe_bind_args(sig:Signature, call: ast.AST, ctx: model.Documentable) -> Optional[inspect.BoundArguments]:
+    """
+    Binds the arguments of a function call to that function's signature.
+
+    When L{bind_args} raises a L{TypeError}, it reports a warning and returns C{None}. 
+    """
+    if not isinstance(call, ast.Call):
+        return None
+    try:
+        return bind_args(sig, call)
+    except TypeError as ex:
+        message = str(ex).replace("'", '"')
+        call_dottedname = node2dottedname(call.func)
+        callable_name = f"{'.'.join(call_dottedname)}()" if call_dottedname else 'callable'
+        ctx.module.report(
+            f"Invalid arguments for {callable_name}: {message}",
+            lineno_offset=call.lineno
+            )
+        return None
+    
+class _V(enum.Enum): 
+    NoValue = enum.auto()
+_T =  TypeVar('_T', bound=object)
+def _get_literal_arg(args:BoundArguments, name:str, 
+                     typecheck:Union[Type[_T], Tuple[Type[_T],...]]) -> Union['Literal[_V.NoValue]', _T]:
+    """
+    Helper function for L{get_literal_arg}. 
+
+    If the value is not present in the arguments, returns L{_V.NoValue}.
+    @raises ValueError: If the passed value is not a literal or if it's not the right type.
+    """
+    expr = args.arguments.get(name)
+    if expr is None:
+        return _V.NoValue
+
+    try:
+        value = ast.literal_eval(expr)
+    except ValueError:
+        message = (
+            f'Unable to figure out value for {name!r} argument, maybe too complex'
+            ).replace("'", '"')
+        raise ValueError(message)
+
+    if not isinstance(value, typecheck):
+        expected_type = " or ".join(repr(t.__name__) for t in (typecheck if isinstance(typecheck, tuple) else (typecheck,)))
+        message = (f'Value for {name!r} argument '
+            f'has type "{type(value).__name__}", expected {expected_type}'
+            ).replace("'", '"')
+        raise ValueError(message)
+
+    return value
+
+def get_literal_arg(args:BoundArguments, name:str, default:_T, 
+                          typecheck: Union[Type[_T], Tuple[Type[_T],...]], 
+                          lineno:int, ctx: model.Documentable) -> _T:
+    """
+    Retreive the literal value of an argument from the L{BoundArguments}. 
+    Only works with purely literal values (no C{Name} or C{Attribute}).
+    
+    @param args: The L{BoundArguments} instance.
+    @param name: The name of the argument
+    @param default: The default value of the argument, this value is returned 
+        if the argument is not found.
+    @param typecheck: The type of the literal value this argument is expected to have.
+    @param lineno: The lineumber of the callsite, used for error reporting.
+    @param ctx: Context of the call, used for error reporting.
+    @return: The value of the argument if we can infer it, otherwise returns
+        the default value.
+    """
+    try:
+        value = _get_literal_arg(args, name, typecheck)
+    except ValueError as e:
+        ctx.module.report(str(e), lineno_offset=lineno)
+        return default
+    if value is _V.NoValue:
+        # default value
+        return default
+    else:
+        return value
+
+_SCOPE_TYPES = (ast.SetComp, ast.DictComp, ast.ListComp, ast.GeneratorExp, 
+           ast.Lambda, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+_ClassInfo = Union[Type[Any], Tuple[Type[Any],...]]
+
+def _collect_nodes(node:ast.AST, typecheck:_ClassInfo, 
+                   stop_typecheck:_ClassInfo=_SCOPE_TYPES) -> Sequence[ast.AST]:
+    class _Collector(ast.NodeVisitor):
+        def __init__(self) -> None:
+            self.collected:List[ast.AST] = []
+        def _collect(self, node:ast.AST) -> None:
+            if isinstance(node, typecheck):
+                self.collected.append(node)
+        def generic_visit(self, node: ast.AST) -> None:
+            self._collect(node)
+            if not isinstance(node, stop_typecheck):
+                super().generic_visit(node)
+        
+    visitor = _Collector()
+    ast.NodeVisitor.generic_visit(visitor, node)
+    return visitor.collected
+
+def collect_assigns(node:ast.AST) -> Sequence[Union[ast.Assign, ast.AnnAssign]]:
+    """
+    Returns a list of L{ast.Assign} or L{ast.AnnAssign} declared in the given scope.
+    It does not include assignments in nested scopes.
+    """
+    return _collect_nodes(node, (ast.Assign, ast.AnnAssign)) #type:ignore
 
 def infer_type(expr: ast.expr) -> Optional[ast.expr]:
     """Infer a literal expression's type.
@@ -702,7 +841,7 @@ for _index in range(1, len(_op_data)):
 _deprecated: Collection[str] = ()
 if sys.version_info >= (3, 12):
     _deprecated = ('Num', 'Str', 'Bytes', 'Ellipsis', 'NameConstant')
-_precedence_data = dict((getattr(ast, x, None), z) for x, y, z in _op_data if x not in _deprecated) # type:ignore
+_precedence_data: dict[type[ast.AST]|None, int] = dict((getattr(ast, x, None), z) for x, y, z in _op_data if x not in _deprecated) # type:ignore
 _symbol_data = dict((getattr(ast, x, None), y) for x, y, z in _op_data if x not in _deprecated) # type:ignore
 
 class op_util:
@@ -740,6 +879,26 @@ class op_util:
 del _op_data, _index, _precedence_data, _symbol_data, _deprecated
 # This was part of the astor library for Python AST manipulation.
 
+
+def has_comment_line(node1: ast.expr | ast.stmt, node2: ast.expr | ast.stmt, 
+                     lines: Sequence[str]) -> bool:
+    r"""
+    Returns True if the is a comment line in between node1 and node2. 
+
+    >>> from pydoctor.model import ParsedAstModule
+    >>> from pydoctor.astbuilder import SyntaxTreeParser
+    >>> src = 'var = 1\n# this is a comment\nfoo = 2\n\n\nplum = 3'
+    >>> parsed = SyntaxTreeParser().parseString(src, None)
+    >>> has_comment_line(parsed.root.body[0], parsed.root.body[1], parsed.lines)
+    True
+    >>> has_comment_line(parsed.root.body[1], parsed.root.body[2], parsed.lines)
+    False
+
+    @raise IndexError: If the line numbers coming from C{node1} or C{node2}
+        are not present in the given C{lines}.
+    """
+    start, stop = node1.lineno, node2.lineno - 1
+    return any(lines[i].lstrip().startswith('#') for i in range(start, stop))
 
 class _OldSchoolNamespacePackageVis(ast.NodeVisitor):
 
@@ -838,3 +997,4 @@ def is_old_school_namespace_package(tree: ast.Module) -> bool:
     v =_OldSchoolNamespacePackageVis()
     v.visit(tree)
     return v.is_namespace_package
+

@@ -17,7 +17,7 @@ import pytest
 
 from twisted.web.template import Tag
 
-from pydoctor.options import IntersphinxFile, Options
+from pydoctor.options import IntersphinxSource, Options
 from pydoctor import model, stanutils, extensions
 from pydoctor.templatewriter import pages
 from pydoctor.utils import parse_privacy_tuple
@@ -35,6 +35,7 @@ class FakeOptions:
     htmlsourcebase: Optional[str] = None
     projectbasedirectory: Path
     docformat = 'epytext'
+    verbosity = 0
 
 
 class FakeDocumentable:
@@ -155,8 +156,8 @@ def test_fetchIntersphinxInventories_content() -> None:
     """
     options = Options.defaults()
     options.intersphinx = [
-        'http://sphinx/objects.inv',
-        'file:///twisted/index.inv',
+        IntersphinxSource('http://sphinx/objects.inv', None),
+        IntersphinxSource('file:///twisted/index.inv', None),
         ]
     url_content = {
         'http://sphinx/objects.inv': zlib.compress(
@@ -166,7 +167,7 @@ def test_fetchIntersphinxInventories_content() -> None:
         }
     sut = model.System(options=options)
     log = []
-    def log_msg(part: str, msg: str) -> None:
+    def log_msg(part: str, msg: str, thresh:int=0) -> None:
         log.append((part, msg))
     sut.msg = log_msg # type: ignore[assignment]
 
@@ -204,11 +205,12 @@ def test_fetchIntersphinxInventories_content_file_with_base_url(tmp_path: Path) 
         pass
 
     options = Options.defaults()
-    options.intersphinx_file = [IntersphinxFile(path, "http://sphinx")]
+    options.intersphinx = [] # override any configuration coming from files at ./setup.cfg etc...
+    options.intersphinx_file = [IntersphinxSource(str(path), "http://sphinx")]
 
     sut = model.System(options=options)
     log = []
-    def log_msg(part: str, msg: str) -> None:
+    def log_msg(part: str, msg: str, thresh:int=0) -> None:
         log.append((part, msg))
     sut.msg = log_msg # type: ignore[assignment]
 
@@ -240,11 +242,13 @@ def test_fetchIntersphinxInventories_content_file(tmp_path: Path) -> None:
         pass
         
     options = Options.defaults()
-    options.intersphinx_file = [IntersphinxFile(path, None)]
+
+    options.intersphinx = [] # override any configuration coming from files at ./setup.cfg etc...
+    options.intersphinx_file = [IntersphinxSource(str(path), None)]
 
     sut = model.System(options=options)
     log = []
-    def log_msg(part: str, msg: str) -> None:
+    def log_msg(part: str, msg: str, thresh:int=0) -> None:
         log.append((part, msg))
     sut.msg = log_msg # type: ignore[assignment]
 
@@ -470,7 +474,7 @@ def test_introspection_extension() -> None:
 
     cls = module.contents['RaiserException']
     assert cls.docstring is not None
-    assert cls.docstring.strip() == "A speficic exception only used to be identified in tests."
+    assert cls.docstring.strip() == "A specific exception only used to be identified in tests."
 
     func = module.contents['raiseException']
     assert func.docstring is not None

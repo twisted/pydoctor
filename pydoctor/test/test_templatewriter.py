@@ -1,3 +1,4 @@
+import datetime
 from io import BytesIO
 import re
 import sys
@@ -25,7 +26,7 @@ from pydoctor.themes import get_themes
 if TYPE_CHECKING:
     from twisted.web.template import Flattenable
     # Newer APIs from importlib_resources should arrive to stdlib importlib.resources in Python 3.9.
-    from importlib.abc import Traversable
+    from importlib.resources.abc import Traversable
 else:
     Traversable = object
 
@@ -95,6 +96,25 @@ def test_sidebar(theme: str) -> None:
     for p in mod_parts:
         assert p in mod_html, f"{p!r} not found in HTML: {mod_html}"
    
+@theme_param
+def test_sidebar_contents_all_private(theme: str) -> None:
+    src = '''
+    class C:
+        # all functions are private
+        def _f(): ...
+        def _h(): ...
+        
+        class D:
+            def l(): ...
+    '''
+    mod = fromText(src, modname='mod')
+    class_html = getHTMLOf(mod.contents['C'], theme)
+    assert 'class="childrenKindTitle private"' in class_html
+    assert 'class="childrenKindTitle"' in class_html
+
+    class2_html = getHTMLOf(mod.contents['C'].contents['D'], theme)
+    assert 'class="childrenKindTitle"' in class2_html
+
 @theme_param
 def test_simple(theme: str) -> None:
     src = '''
@@ -493,6 +513,22 @@ def test_template_subfolders_write_casing(tmp_path: Path) -> None:
     assert not test_build_dir.joinpath('Static/Fonts').is_dir()
     assert test_build_dir.joinpath('static/fonts/bar.svg').is_file()
 
+def test_template_buildtime_no_fmt_attr() -> None:
+    """
+    The public footer.html templates contain the fmt=... attribute for the buildtime,
+    which is tested by test_commandline.py. Here we merely check to get the default fmt if
+    the fmt=... attribute is not provided.
+    """
+    testDatetime = datetime.datetime(2011, 12, 13, 14, 15, 16)
+
+    here = Path(__file__).parent
+    footerTmpl = Template.fromfile(here / 'testcustomtemplates' / 'buildtime', PurePath("footer.html"))
+    assert isinstance(footerTmpl, HtmlTemplate)
+    
+    footer = pages.Footer(testDatetime, footerTmpl.loader)
+    text = flatten(footer)
+    assert "|2011-12-13 14:15:16|" in text
+
 @theme_param
 def test_themes_template_versions(theme: str) -> None:
     """
@@ -658,6 +694,45 @@ def test_index_contains_infos(tmp_path: Path, theme: str) -> None:
         for i in infos:
             assert i in page, page
 
+@theme_param
+def test_project_version_shown_in_footer(tmp_path: Path, theme:str) -> None:
+    """
+    Verify that when a project name and project version are provided, the
+    generated HTML footer shows the project version.
+    """
+    system = model.System(model.Options.from_args([
+        '--project-version', '1.2.3',
+    ]))
+
+    builder = system.systemBuilder(system)
+    builder.addModule(testpackages / "allgames")
+    builder.addModule(testpackages / "basic")
+    builder.buildModules()
+
+    w = writer.TemplateWriter(tmp_path, _template_lookup(theme))
+    w.writeSummaryPages(system)
+
+    assert '1.2.3' in (tmp_path / 'index.html').read_text(encoding='utf-8')
+
+@theme_param
+def test_project_version_is_None_not_in_footer(tmp_path: Path, theme:str) -> None:
+    """
+    Verify that when a project version is NOT provided, the
+    generated HTML footer doesn't show 'None' as the version.
+    """
+    system = model.System(model.Options.from_args([]))
+
+    builder = system.systemBuilder(system)
+    builder.addModule(testpackages / "allgames")
+    builder.addModule(testpackages / "basic")
+    builder.buildModules()
+
+    w = writer.TemplateWriter(tmp_path, _template_lookup(theme))
+    w.writeSummaryPages(system)
+
+    assert 'API Documentation</a> for my project,\n' in (
+        tmp_path / 'index.html').read_text(encoding='utf-8')
+
 @pytest.mark.parametrize('_order', ["alphabetical", "source"])
 def test_objects_order_mixed_modules_and_packages(_order:str) -> None:
     """
@@ -764,8 +839,8 @@ def test_ivar_field_order_precedence(capsys: CapSys) -> None:
 
     _sorted = sorted(Foo.contents.values(), key=system.membersOrder(Foo))
     names = [s.name for s in _sorted]
-    
-    assert names == ['b', 'a'] # should be 'b', 'a'.
+                     # auto-generated __init__
+    assert names == ['__init__', 'b', 'a'] # should be 'b', 'a'.
 
 
 src_crash_xml_entities = '''\
