@@ -729,7 +729,7 @@ class ClassHierarchyFinalizer:
         generic = cls.system.allobjects.get(_d:='typing.Generic', _d)
         if generic in bases and any(generic in _mro for _mro in bases_mros):
             # this is safe since we checked 'generic in bases'.
-            bases.remove(generic) # type: ignore[arg-type]
+            bases.remove(generic)
         
         try:
             return result + mro.c3_merge(*bases_mros, bases)
@@ -1144,8 +1144,9 @@ class System:
 
     @property
     def root_names(self) -> Collection[str]:
-        """The top-level package/module names in this system."""
-        return {obj.name for obj in self.rootobjects}
+        """The top-level package/module names in this system, in processing order."""
+        # Keep insertion order: these names feed the default project name, which must be reproducible.
+        return dict.fromkeys(obj.name for obj in self.rootobjects).keys()
 
     def progress(self, section: str, i: int, n: Optional[int], msg: str) -> None:
         if n is None:
@@ -1156,7 +1157,7 @@ class System:
             print('\r'+d, msg, end='')
             sys.stdout.flush()
             if d == n:
-                self.needsnl = False
+                self.needsnl = False # type: ignore[unreachable]
                 print()
             else:
                 self.needsnl = True
@@ -1858,19 +1859,14 @@ class SystemBuilder(ISystemBuilder):
             return
         # Path validity check
         projBaseDir = self.system.options.projectbasedirectory
-        if projBaseDir is not None:
-            # Note: Path.is_relative_to() was only added in Python 3.9,
-            #       so we have to use this workaround for now.
-            try:
-                path.relative_to(projBaseDir)
-            except ValueError:
-                if self.system.options.htmlsourcebase:  
-                    # We now support building documentation when the source path is outside of the build directory.
-                    # We simply leave a warning and skip the sourceHref attribute.
-                    # https://github.com/twisted/pydoctor/issues/658
-                    # https://github.com/twisted/pydoctor/issues/870
-                    _warn_msg = f"No source links can be generated for module {path}: source path lies outside base directory {projBaseDir}"
-                    self.system.msg('addPackage', _warn_msg, once=True)
+        if projBaseDir is not None and not path.is_relative_to(projBaseDir):
+            if self.system.options.htmlsourcebase:
+                # We now support building documentation when the source path is outside of the build directory.
+                # We simply leave a warning and skip the sourceHref attribute.
+                # https://github.com/twisted/pydoctor/issues/658
+                # https://github.com/twisted/pydoctor/issues/870
+                _warn_msg = f"No source links can be generated for module {path}: source path lies outside base directory {projBaseDir}"
+                self.system.msg('addPackage', _warn_msg, once=True)
         parent: Optional[Package] = None
         if parent_name:
             _p = self.system.allobjects[parent_name]
