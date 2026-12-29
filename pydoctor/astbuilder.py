@@ -66,12 +66,17 @@ class IgnoreAssignment(Exception):
 def _handleAliasing(
         ctx: model.CanContainImportsDocumentable,
         target: str,
-        expr: Optional[ast.expr]
+        expr: ast.expr | None,
+        annotation: ast.expr | None
         ) -> bool:
     """If the given expression is a name assigned to a target that is not yet
     in use, create an alias.
     @return: L{True} iff an alias was created.
     """
+    if annotation is not None:
+        # If the assignment has an annotation, we don't want to create an alias
+        # since this will make the assignment to be ignored down the line.
+        return False
     if target in ctx.contents:
         return False
     full_name = node2fullname(expr, ctx)
@@ -681,7 +686,7 @@ class ModuleVistor(NodeVisitor):
             ) -> None:
         module = self.builder.current
         assert isinstance(module, model.Module)
-        if not _handleAliasing(module, target, expr):
+        if not _handleAliasing(module, target, expr, annotation):
             self._handleModuleVar(target, annotation, expr, lineno, augassign=augassign)
         else:
             raise IgnoreAssignment()
@@ -753,7 +758,7 @@ class ModuleVistor(NodeVisitor):
             ) -> None:
         cls = self.builder.current
         assert isinstance(cls, model.Class)
-        if not _handleAliasing(cls, target, expr):
+        if not _handleAliasing(cls, target, expr, annotation):
             self._handleClassVar(target, annotation, expr, lineno, augassign=augassign)
         else:
             raise IgnoreAssignment()
