@@ -1,0 +1,125 @@
+diff --git a/pydoctor/linker.py b/pydoctor/linker.py
+index e0a633af..daf5a29b 100644
+--- a/pydoctor/linker.py
++++ b/pydoctor/linker.py
+@@ -141,6 +141,28 @@ class _EpydocLinker(DocstringLinker):
+         if target is not None:
+             return taglink(target, self.page_url, label)
+ 
++        # PEP 695 type parameters are displayed as anchors on the page of the
++        # class or function that declares them.  They are not documentables,
++        # so represent them explicitly as synthetic <owner>.<name> targets.
++        owner_name, separator, type_param_name = identifier.rpartition('.')
++        if separator:
++            owner = self.obj.system.objForFullName(owner_name)
++            if owner is not None:
++                type_params = getattr(owner, 'type_params', None)
++                if type_params and any(
++                    type_param.name == type_param_name
++                    for type_param in type_params
++                ):
++                    owner_url = owner.url
++                    if self.page_url and owner_url == self.page_url:
++                        url = f'#{type_param_name}'
++                    else:
++                        url = f'{owner_url}#{type_param_name}'
++                    ret = tags.a(label, href=url, class_='internal-link')
++                    if label != identifier:
++                        ret(title=identifier)
++                    return ret
++
+         url = self.look_for_intersphinx(fullID)
+         if url is not None:
+             return intersphinx_link(label, url=url)
+diff --git a/pydoctor/model.py b/pydoctor/model.py
+index 9f92a228..0c224288 100644
+--- a/pydoctor/model.py
++++ b/pydoctor/model.py
+@@ -811,11 +811,33 @@ def type_param_refs(ob: DocumentableLike) -> Mapping[str, str]:
+     to document them under a "Type Variables" section and/or @tvar: fields...
+     """
+     sources = ob.type_params_sources or [ob]
+-    ctx = ob.context
+-    refmap = { t.name:o.fullName() for o in sources
+-               for t in o.type_params or [] 
+-               if True or not ctx.isNameDefined(t.name, nonlocals=False)}
+-    # print(f'type param refs of {ob}: {refmap}'
++    refmap: dict[str, str] = {}
++
++    for source in reversed(sources):
++        for type_param in source.type_params or []:
++            name = type_param.name
++            if name not in refmap:
++                if isinstance(source, Class):
++                    refmap[name] = f'{source.fullName()}.{name}'
++                else:
++                    refmap[name] = source.fullName()
++
++    # A name in a nested class is a real class member unless the expression is
++    # in a function scope.  PEP 695 type parameters in an enclosing class still
++    # take precedence for annotations in methods of nested classes.
++    if not any(isinstance(source, Function) for source in sources):
++        for source in reversed(sources):
++            if not isinstance(source, Class):
++                continue
++            own_type_param_names = {
++                type_param.name for type_param in source.type_params or []
++            }
++            for name in tuple(refmap):
++                if name in own_type_param_names:
++                    continue
++                local = source.contents.get(name)
++                if local is not None:
++                    refmap[name] = local.fullName()
+     return refmap
+ 
+ def get_constructors(cls:Class) -> Iterator[Function]:
+diff --git a/pydoctor/test/test_epydoc2stan.py b/pydoctor/test/test_epydoc2stan.py
+index 579e9597..7e459267 100644
+--- a/pydoctor/test/test_epydoc2stan.py
++++ b/pydoctor/test/test_epydoc2stan.py
+@@ -1626,9 +1626,6 @@ def test_constant_values_rst(capsys: CapSys) -> None:
+ 
+ @pytest.mark.skipif(sys.version_info < (3,12), reason='type variables introduced in python 3.12')
+ def test_attribute_value_get_type_params_references(capsys: CapSys) -> None:
+-    # The outout is currently sub-optimal since the title of the type vaer links
+-    # will hold the name of the class it's defined under, not the name of the type
+-    # variable.  But this can be fixed later.
+     src = '''
+     from typing import Final
+     class C[T]:
+         thing: Final = bool[T]
+     '''
+     expected = ('<table class="valueTable"><tr class="fieldStart"><td class="fieldName">Value</td></tr>'
+                 '<tr><td><pre class="attribute-value"><code>bool[<wbr></wbr>'
+-                '<a href="t.C.html" class="internal-link" title="t.C">T</a>]</code></pre></td></tr></table>')
++                '<a href="#T" class="internal-link" title="t.C.T">T</a>]</code></pre></td></tr></table>')
+     mod = fromText(src, modname='t')
+     thing = mod.contents['C'].contents['thing']
+     assert isinstance(thing, model.Attribute)
+diff --git a/pydoctor/test/test_templatewriter.py b/pydoctor/test/test_templatewriter.py
+index 211a5b23..a9703af5 100644
+--- a/pydoctor/test/test_templatewriter.py
++++ b/pydoctor/test/test_templatewriter.py
+@@ -1016,12 +1016,12 @@ def test_pep_695_generic_classes(systemcls: Type[model.System]) -> None:
+     mod = fromText(src, systemcls=systemcls, modname='t')
+     assert ('[<span class="rst-type-param">S</span>, '
+             '<span class="rst-type-param">T</span>: '
+-            'Sequence[<wbr></wbr><a href="t.ClassA.html" class="internal-link" title="t.ClassA">S</a>]]') in flatten(
++            'Sequence[<wbr></wbr><a href="#S" class="internal-link" title="t.ClassA.S">S</a>]]') in flatten(
+                 pages.format_class_signature(mod.contents['ClassA'])) # type:ignore
+     
+     assert ('[<span class="rst-type-param">S</span>: '
+-            'Sequence[<wbr></wbr><a href="t.ClassB.html" class="internal-link" '
+-            'title="t.ClassB">T</a>], <span class="rst-type-param">T</span>]') in flatten(
++            'Sequence[<wbr></wbr><a href="#T" class="internal-link" '
++            'title="t.ClassB.T">T</a>], <span class="rst-type-param">T</span>]') in flatten(
+                 pages.format_class_signature(mod.contents['ClassB'])) # type:ignore
+@@ -1165,8 +1165,8 @@ def test_pep_695_nested_generics_bis(systemcls: Type[model.System]) -> None:
+
+     T_4 = mod.contents['Outer'].contents['Inner'].contents['T_4']
+     assert isinstance(T_4, model.Attribute)
+-    assert ('<code><a href="t.Outer.html" class="internal-link" '
+-            'title="t.Outer">V</a></code>') in flatten(epydoc2stan.type2stan(T_4))
++    assert ('<code><a href="t.Outer.html#V" class="internal-link" '
++            'title="t.Outer.V">V</a></code>') in flatten(epydoc2stan.type2stan(T_4))
