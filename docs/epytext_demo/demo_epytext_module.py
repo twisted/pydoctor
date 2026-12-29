@@ -200,10 +200,3 @@ class IContact(zope.interface.Interface):
 
     def send_email(text: str) -> None:
         pass
-
-import typing as t
-type One = t.Literal['1', 1]
-type IntFunc[**P] = Callable[P, int]  # ParamSpec
-type LabeledTuple[*Ts] = tuple[str, *Ts]  # TypeVarTuple
-type HashableSequence[T: Hashable] = Sequence[T]  # TypeVar with bound
-type IntOrStrSequence[T: (int, str)] = Sequence[T]  # TypeVar with constraints
