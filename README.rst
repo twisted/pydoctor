@@ -74,6 +74,7 @@ in development
 ^^^^^^^^^^^^^^
 
 * Drop support for Python 3.9.
+* When option ``-W/--warnings-as-errors`` is used, pydoctor exits with code 3 when it issues any warning.
 * Better ``attrs`` support: generate precise ``__init__`` method from analyzed fields, supports 
   principal ``attrs`` idioms: 
 
