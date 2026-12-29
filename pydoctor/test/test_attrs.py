@@ -901,3 +901,20 @@ def test_attrs_class_else_branch(systemcls: Type[model.System]) -> None:
 
     var = mod.contents['C'].contents['var']
     assert var.kind is model.DocumentableKind.INSTANCE_VARIABLE
+
+@attrs_systemcls_param
+def test_attrs_default_value_is_not_considered_an_alias(systemcls: Type[model.System]) -> None:
+    mod = fromText('''
+    import attrs
+    from mod import Something
+    @attrs.define
+    class C:
+        a: x = Something
+    ''', systemcls=systemcls)
+
+    C = mod.contents['C']
+    assert isinstance(C, attrs.AttrsLikeClass)
+    assert C._cls_options['auto_attribs'] == True
+    a = C.contents['a']
+    assert isinstance(a, model.Attribute)
+    assert a.kind is model.DocumentableKind.INSTANCE_VARIABLE

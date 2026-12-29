@@ -99,7 +99,7 @@ in development
   The -v flag will log exceptions' tracebacks.
 * Make HTML output reproducible when multiple source paths are passed: the guessed project name
   no longer varies with ``PYTHONHASHSEED`` (fixes issue #138).
-
+* A variable that has a type annotation will not be considered an alias.
 
 pydoctor 25.10.1
 ^^^^^^^^^^^^^^^^

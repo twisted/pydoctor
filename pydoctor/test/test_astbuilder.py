@@ -549,6 +549,23 @@ def test_documented_no_alias(systemcls: Type[model.System]) -> None:
     assert f.linenumber
 
 @systemcls_param
+def test_aliasing_with_annotation(systemcls: Type[model.System]) -> None:
+    """A variable that has a type annotation should not be considered an alias."""
+    mod = fromText('''
+    class SimpleClient:
+        pass
+    class Processor:
+        clientFactory: SimpleClient = SimpleClient
+    ''', systemcls=systemcls)
+    P = mod.contents['Processor']
+    f = P.contents['clientFactory']
+    assert isinstance(f, model.Attribute)
+    assert f.privacyClass is model.PrivacyClass.PUBLIC
+    assert f.kind is model.DocumentableKind.CLASS_VARIABLE
+    assert f.linenumber
+    assert f.annotation
+
+@systemcls_param
 def test_subclasses(systemcls: Type[model.System]) -> None:
     src = '''
     class A:
