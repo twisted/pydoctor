@@ -702,6 +702,89 @@ def test_dataclass_defaults(systemcls: Type[model.System]) -> None:
     assert_constructor(mod.contents['C'], '(self, name: str, age: int = 30)')
 
 @attrs_systemcls_param
+def test_dataclass_initvar_is_constructor_only(systemcls: Type[model.System]) -> None:
+    src = '''\
+    import dataclasses
+    from dataclasses import InitVar
+    from typing import ClassVar
+
+    @dataclasses.dataclass
+    class C:
+        regular: bool
+        bare: InitVar
+        qualified: dataclasses.InitVar[str]
+        imported: InitVar[bytes]
+        defaulted: dataclasses.InitVar[int] = 3
+        classvar: ClassVar[str] = 'shared'
+    '''
+    mod = fromText(src, systemcls=systemcls)
+    klass = mod.contents['C']
+    assert_constructor(
+        klass,
+        "(self, regular: bool, bare, qualified: str, imported: bytes, defaulted: int = 3)",
+    )
+    assert klass.contents['regular'].kind is model.DocumentableKind.INSTANCE_VARIABLE
+    assert klass.contents['classvar'].kind is model.DocumentableKind.CLASS_VARIABLE
+    assert 'bare' not in klass.contents
+    assert 'qualified' not in klass.contents
+    assert 'imported' not in klass.contents
+    assert 'defaulted' not in klass.contents
+
+@attrs_systemcls_param
+def test_dataclass_initvar_is_not_an_instance_attribute(systemcls: Type[model.System]) -> None:
+    src = '''\
+    import dataclasses
+
+    @dataclasses.dataclass
+    class C:
+        without_default: dataclasses.InitVar[str]
+        with_default: dataclasses.InitVar[int] = 3
+    '''
+    mod = fromText(src, systemcls=systemcls)
+    klass = mod.contents['C']
+    for name in ('without_default', 'with_default'):
+        assert name not in klass.contents
+
+@attrs_systemcls_param
+def test_dataclass_initvar_kw_only(systemcls: Type[model.System]) -> None:
+    src = '''\
+    import dataclasses
+
+    @dataclasses.dataclass
+    class C:
+        first: int
+        secret: dataclasses.InitVar[str] = dataclasses.field(
+            kw_only=True, default='hidden')
+        second: int
+    '''
+    mod = fromText(src, systemcls=systemcls)
+    klass = mod.contents['C']
+    assert_constructor(klass, "(self, first: int, second: int, *, secret: str = 'hidden')")
+    assert 'secret' not in klass.contents
+
+@attrs_systemcls_param
+def test_dataclass_initvar_constructor_inheritance(systemcls: Type[model.System]) -> None:
+    src = '''\
+    import dataclasses
+    from dataclasses import InitVar
+
+    @dataclasses.dataclass
+    class Base:
+        context: InitVar[str]
+
+    @dataclasses.dataclass
+    class Derived(Base):
+        value: int
+    '''
+    mod = fromText(src, systemcls=systemcls)
+    
+    derived = mod.contents['Derived']
+    assert_constructor(derived, '(self, context: str, value: int)')
+    assert 'context' not in derived.contents
+    base = mod.contents['Base']
+    assert 'context' not in base.contents
+
+@attrs_systemcls_param
 def test_dataclass_kw_only(systemcls: Type[model.System]) -> None:
     src = '''\
     import dataclasses

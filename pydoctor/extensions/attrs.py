@@ -240,6 +240,14 @@ def is_dataclass_field(expr: Optional[ast.expr], ctx: model.Documentable) -> boo
     return isinstance(expr, ast.Call) and \
         astutils.node2fullname(expr.func, ctx) == 'dataclasses.field'
 
+def is_dataclass_initvar(annotation: ast.expr | None, ctx: model.Documentable) -> bool:
+    return astutils.is_using_annotations(annotation, ('dataclasses.InitVar',), ctx)
+
+def dataclass_initvar_type(annotation: ast.expr) -> ast.expr | None:
+    if isinstance(annotation, ast.Subscript):
+        return annotation.slice
+    return None
+
 def is_field(expr: Optional[ast.expr], ctx: model.Documentable) -> bool:
     return is_attrs_field(expr, ctx) or is_dataclass_field(expr, ctx)
     
@@ -441,6 +449,10 @@ class ModuleVisitor(ModuleVisitorExt):
         is_field_call = is_field(value, ctx=cls)
         is_implicit_field = not is_field_call and (
             cls._cls_options.get('auto_attribs') and annotation is not None)
+        is_initvar = cls._cls_type == ClassType.DATACLASS and \
+            is_dataclass_initvar(attr.annotation, cls)
+        initvar_type = dataclass_initvar_type(attr.annotation) \
+            if is_initvar and attr.annotation is not None else None
         
         if not (is_field_call or is_implicit_field):
             return
@@ -506,7 +518,9 @@ class ModuleVisitor(ModuleVisitorExt):
             else:
                 init_param_name = attr.name
 
-            if attrib_args:
+            if is_initvar:
+                constructor_annotation = initvar_type
+            elif attrib_args:
                 constructor_annotation = annotation_from_attrib(
                     attrib_args, cls, for_constructor=True) or \
                     attr.annotation or annotation_from_attrib(
@@ -522,6 +536,10 @@ class ModuleVisitor(ModuleVisitorExt):
                         if attrs_default else inspect.Parameter.empty, 
                     annotation=constructor_annotation 
                         if constructor_annotation else inspect.Parameter.empty))
+
+        if is_initvar:
+            del cls.contents[attr.name]
+            cls.system._remove(attr)
     
 
 def collect_inherited_constructor_params(cls:AttrsLikeClass) -> Tuple[List[inspect.Parameter], 
