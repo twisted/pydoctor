@@ -1,6 +1,7 @@
 import datetime
 from io import BytesIO
 import re
+import sys
 from typing import Callable, Union, cast, Type, TYPE_CHECKING
 import pytest
 import warnings
@@ -1094,3 +1095,183 @@ def test_regular_package_source_links(theme: str) -> None:
     assert root.source_hrefs == ['https://github.com/some/repo/tree/master/basic/__init__.py']
     html1 = getHTMLOf(root, theme)
     assert (f'<a href="{root.source_href}" class="sourceLink">(source)</a>') in html1
+
+
+# Cases for pep-0695
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Usage of type variables')
+@systemcls_param
+def test_pep_695_generic_classes(systemcls: Type[model.System]) -> None:
+    src = '''
+    # The following generates no compiler error, but a type checker
+    # should generate an error because an upper bound type must be concrete,
+    # and ``Sequence[S]`` is generic. Future extensions to the type system may
+    # eliminate this limitation.
+    class ClassA[S, T: Sequence[S]]: ...
+
+    # The following generates no compiler error, because the bound for ``S``
+    # is lazily evaluated. However, type checkers should generate an error.
+    # But pydoctor is not a checker
+    class ClassB[S: Sequence[T], T]: ...
+    '''
+    mod = fromText(src, systemcls=systemcls, modname='t')
+    assert ('[<span class="rst-type-param">S</span>, '
+            '<span class="rst-type-param">T</span>: '
+            'Sequence[<wbr></wbr>S]]') in flatten(
+                pages.format_class_signature(mod.contents['ClassA'])) # type:ignore
+    
+    assert ('[<span class="rst-type-param">S</span>: '
+            'Sequence[<wbr></wbr>T], '
+            '<span class="rst-type-param">T</span>]') in flatten(
+                pages.format_class_signature(mod.contents['ClassB'])) # type:ignore
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Usage of type variables')
+@systemcls_param
+def test_pep_695_generic_classes_and_methods(systemcls: Type[model.System]) -> None:
+    src = '''
+    class ClassA[T](Sequence[T]):
+        T = 1
+                                         # That's a type checker error, but pydoctor is not a checker.
+        def method3[T](self, x: T = T):  # Parameter 'x' has type T (scoped to method3)
+                                         # default value is 1, unfortunately no links to type variables 
+                                         # are generated so everything is linked to the class variable T at this point.
+            ...
+    '''
+
+    mod = fromText(src, systemcls=systemcls, modname='t')
+    meth = mod.contents['ClassA'].contents['method3']
+    assert isinstance(meth, model.Function)
+    html = flatten(pages.format_function_def('method3', False, meth))
+
+    # The following is a bit unfortunate, because the type 
+    # of parameter 'x' is linked to the class variable T, 
+    # not to the type variable T scoped to method3.
+    assert ('<span class="py-keyword">def</span>&#160;<span class="py-defname">'
+            'method3</span><span class="function-signature">'
+            '[<span class="rst-type-param">T</span>]'
+            '(<span class="rst-sig-param"><span class="rst-undocumented">'
+            'self</span>, </span><span class="rst-sig-param">x: <code>'
+            '<a href="#T" class="internal-link" title="t.ClassA.T">'
+            'T</a></code> = <a href="#T" class="internal-link" title="t.ClassA.T">'
+            'T</a></span>)</span>:') in html
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Usage of type variables')
+@systemcls_param
+def test_pep_695_generic_functions(systemcls: Type[model.System]) -> None:
+    src = '''
+    def func1[T](a: T) -> T: ...  # OK
+
+    V = bool(T)  # Runtime error: 'T' is not defined
+
+    def func2[T](a = list[T]): ...  # Runtime error: 'T' is not defined
+
+    @dec(list[T])  # Runtime error: 'T' is not defined
+    def func3[T](): ...
+    '''
+    mod = fromText(src, systemcls=systemcls, modname='t')
+    f1, f2, f3 = (mod.contents['func1'], 
+                  mod.contents['func2'], 
+                  mod.contents['func3'])
+    v1 = mod.contents['V']
+
+    htmlv1 = flatten(epydoc2stan.format_constant_value(v1)) # type:ignore
+    assert '<a href=' not in htmlv1
+
+    html1 = flatten(pages.format_function_def('func1', False, f1)) # type:ignore
+    assert ('<span class="py-keyword">def</span>&#160;<span class="py-defname">'
+            'func1</span><span class="function-signature">['
+            '<span class="rst-type-param">T</span>]('
+            '<span class="rst-sig-param">a: <code>T</code></span>)'
+            ' -&gt; <code>T</code></span>:') in html1
+
+    html2 = flatten(pages.format_signature(f2)) # type:ignore
+    assert '<a href=' not in html2
+
+    html3 = flatten(pages.format_decorators(f3)) # type:ignore
+    assert '<a href=' not in html3
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Usage of type variables')
+@systemcls_param
+def test_pep_695_nested_generics(systemcls: Type[model.System]) -> None:
+    src = '''
+    class Outer:
+        class Private:
+            pass
+
+        # If the type parameter scope was like a traditional scope,
+        # the base class 'Private' would not be accessible here.
+        class Inner[T:Private]:
+            pass
+
+        # Likewise, 'Inner' would not be available in these type annotations.
+        def method1[T](self, a: Inner[T]) -> Inner[T]:
+            return a
+    '''
+    mod = fromText(src, systemcls=systemcls, modname='t')
+    
+    inner = mod.contents['Outer'].contents['Inner']
+    assert isinstance(inner, model.Class)
+    assert ('[<span class="rst-type-param">T</span>: <a href="t.Outer.Private.html" '
+            'class="internal-link" title="t.Outer.Private">Private</a>]'
+            ) in flatten(pages.format_class_signature(inner))
+
+    meth = mod.contents['Outer'].contents['method1']
+    assert isinstance(meth, model.Function)
+    assert ('<span class="py-keyword">def</span>&#160;<span class="py-defname">method1</span>'
+            '<span class="function-signature">[<span class="rst-type-param">T</span>]'
+            '(<span class="rst-sig-param"><span class="rst-undocumented">self</span>, </span>'
+            '<span class="rst-sig-param">a: <code><a href="t.Outer.Inner.html" class="internal-link" title="t.Outer.Inner">'
+            'Inner</a>[<wbr></wbr>T]</code></span>) -&gt; <code><a href="t.Outer.Inner.html" class="internal-link" title="t.Outer.Inner">'
+            'Inner</a>[<wbr></wbr>T]</code></span>:'
+            ) in flatten(pages.format_function_def(meth.name, meth.is_async, meth))
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Usage of type variables')
+@systemcls_param
+def test_pep_695_nested_generics_name_collision(systemcls: Type[model.System]) -> None:
+    # This example is taken straight from the PEP.
+    src = '''
+    from typing import Final
+    T = 0 # T refers to the global variable
+
+    class Outer[T, V]:
+        T = 1
+
+        # T refers to the local variable scoped to class 'Outer'
+        T_1: Final = bool[T]
+
+        class Inner:
+            T = 2
+
+            # T refers to the local variable within 'Inner'
+            T_2: Final = bool[T]
+
+            def inner_method(self):
+                # T refers to the type parameter scoped to class 'Outer';
+                # If 'Outer' did not use the new type parameter syntax,
+                # this would instead refer to the global variable 'T'
+                self.T_3: T
+
+                # V refers to the type parameter scoped to class 'Outer';
+                self.T_4: V
+
+    '''
+    mod = fromText(src, systemcls=systemcls, modname='t')
+    
+    T_1 = mod.contents['Outer'].contents['T_1']
+    assert isinstance(T_1, model.Attribute)
+    assert ('<pre class="constant-value"><code>bool[<wbr></wbr>'
+            '<a href="#T" class="internal-link" title="t.Outer.T">T</a>]</code></pre>') in flatten(epydoc2stan.format_constant_value(T_1))
+
+    T_2 = mod.contents['Outer'].contents['Inner'].contents['T_2']
+    assert isinstance(T_2, model.Attribute)
+    assert ('<pre class="constant-value"><code>bool[<wbr></wbr>'
+            '<a href="#T" class="internal-link" title="t.Outer.Inner.T">T</a>]</code></pre>') in flatten(epydoc2stan.format_constant_value(T_2))
+
+    T_3 = mod.contents['Outer'].contents['Inner'].contents['T_3']
+    assert isinstance(T_3, model.Attribute)
+    # The following is a bit unfortunate
+    assert ('<code><a href="index.html#T" class="internal-link" title="t.T">T</a></code>'
+            ) in flatten(epydoc2stan.type2stan(T_3))
+
+    T_4 = mod.contents['Outer'].contents['Inner'].contents['T_4']
+    assert isinstance(T_4, model.Attribute)
+    assert ('<code>V</code>') in flatten(epydoc2stan.type2stan(T_4))

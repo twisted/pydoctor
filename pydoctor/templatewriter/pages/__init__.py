@@ -59,6 +59,23 @@ def format_decorators(obj: Union[model.Function, model.Attribute, model.Function
         return tags.div(decs)
     return tags.transparent
 
+def format_type_params(ob: model.Function | model.FunctionOverload | model.Class | model.Attribute) -> Iterator[Flattenable]:
+    if not ob.type_params:
+        return
+    ctx = ob if not isinstance(ob, model.FunctionOverload) else ob.primary
+    linker = ctx.docstring_linker 
+    stan: list[Flattenable] = []
+    for t in ob.type_params:
+        if stan:
+            stan += [', ']
+        stan += [*epydoc2stan.safe_to_stan(
+            colorize_inline_pyval(t), linker, ctx, 
+                    fallback=epydoc2stan.colorized_pyval_fallback, 
+                    section='rendering of type params').children]
+    yield '['
+    yield from stan
+    yield ']'
+
 def format_signature(func: Union[model.Function, model.FunctionOverload]) -> "Flattenable":
     """
     Return a stan representation of a nicely-formatted source-like function signature for the given L{Function}.
@@ -77,12 +94,12 @@ def format_signature(func: Union[model.Function, model.FunctionOverload]) -> "Fl
         section='signature'
     )
 
-def format_class_signature(cls: model.Class) -> "Flattenable":
+def format_class_signature(cls: model.Class) -> Flattenable:
     """
     The class signature is the formatted list of bases this class extends. 
     It's not the class constructor.
     """
-    r: List["Flattenable"] = []
+    r: List["Flattenable"] = [*format_type_params(cls),]
     # the linker will only be used to resolve the generic arguments of the base classes, 
     # it won't actually resolve the base classes (see comment few lines below).
     # this is why we're using the annotation linker.
@@ -162,8 +179,9 @@ def format_function_def(func_name: str, is_async: bool,
     r.extend([
         tags.span(def_stmt, class_='py-keyword'), _nbsp,
         tags.span(func_name, class_='py-defname'), 
-        tags.span(format_signature(func), ':', 
-                  class_=func_signature_css_class),
+        tags.span([*format_type_params(func),  
+                   format_signature(func)], 
+                  class_=func_signature_css_class), ':',
     ])
     return r
     
