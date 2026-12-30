@@ -3579,6 +3579,7 @@ def test_type_alias_definition(systemcls: Type[model.System]) -> None:
     attr = mod.contents['One']
     assert isinstance(attr, model.Attribute)
     assert attr.kind == model.DocumentableKind.TYPE_ALIAS
+    assert attr.value
     assert ast.unparse(attr.value).strip() == "int"
 
 @pytest.mark.skipif(sys.version_info < (3,12), reason='Type alias statement introduced in Python 3.12')
@@ -3598,6 +3599,7 @@ def test_type_alias_ignored_assignment(systemcls: Type[model.System]) -> None:
     supported = mod.contents['Supported']
     assert isinstance(supported, model.Attribute)
     assert supported.kind == model.DocumentableKind.TYPE_ALIAS
+    assert supported.value
     assert ast.unparse(supported.value).strip() == 'str'
 
 @pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
@@ -3613,7 +3615,7 @@ def test_generic_type_alias_definition(systemcls: Type[model.System]) -> None:
     assert attr.kind == model.DocumentableKind.TYPE_ALIAS
     assert attr.value
     assert ast.unparse(attr.value).strip() == "t.Literal['1', 1, T]"
-    assert [ast.unparse(tp).strip() for tp in attr.type_params] == ['T']
+    assert [ast.unparse(tp).strip() for tp in attr.type_params or []] == ['T']
 
 @pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
 @systemcls_param
@@ -3630,14 +3632,14 @@ def test_generic_type_alias_with_typevartuple_and_paramspec(systemcls: Type[mode
     assert tuple_alias.kind == model.DocumentableKind.TYPE_ALIAS
     assert tuple_alias.value
     assert ast.unparse(tuple_alias.value).strip() == 'tuple[*Ts,]'
-    assert [ast.unparse(tp).strip() for tp in tuple_alias.type_params] == ['*Ts']
+    assert [ast.unparse(tp).strip() for tp in tuple_alias.type_params or []] == ['*Ts']
 
     callable_alias = mod.contents['CallableAlias']
     assert isinstance(callable_alias, model.Attribute)
     assert callable_alias.kind == model.DocumentableKind.TYPE_ALIAS
     assert callable_alias.value
     assert ast.unparse(callable_alias.value).strip() == 't.Callable[P, int]'
-    assert [ast.unparse(tp).strip() for tp in callable_alias.type_params] == ['**P']
+    assert [ast.unparse(tp).strip() for tp in callable_alias.type_params or []] == ['**P']
 
 @pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
 @systemcls_param
@@ -3672,7 +3674,7 @@ def test_typevar_generic_method(systemcls: Type[model.System]) -> None:
     mod = fromText(src, modname='t', systemcls=systemcls)
     init = mod.contents['C'].contents['__init__']
     assert isinstance(init, model.Function)
-    assert [ast.unparse(tp).strip() for tp in init.type_params] == ['T']
+    assert [ast.unparse(tp).strip() for tp in init.type_params or []] == ['T']
 
 @pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
 @systemcls_param
@@ -3684,7 +3686,7 @@ def test_typevar_source_of_overloaded_function(systemcls: Type[model.System]) ->
     mod = fromText(src, modname='t', systemcls=systemcls)
     C = mod.contents['C']
     assert isinstance(C, model.Class)
-    assert [ast.unparse(tp).strip() for tp in C.type_params] == ['T', 'S']
+    assert [ast.unparse(tp).strip() for tp in C.type_params or []] == ['T', 'S']
 
 @pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
 @systemcls_param
@@ -3703,18 +3705,18 @@ def test_typevartuple_and_paramspec_class_and_method(systemcls: Type[model.Syste
 
     variadic = mod.contents['Variadic']
     assert isinstance(variadic, model.Class)
-    assert [ast.unparse(tp).strip() for tp in variadic.type_params] == ['*Ts']
+    assert [ast.unparse(tp).strip() for tp in variadic.type_params or []] == ['*Ts']
 
     callback = mod.contents['Callback']
     assert isinstance(callback, model.Class)
-    assert [ast.unparse(tp).strip() for tp in callback.type_params] == ['**P']
+    assert [ast.unparse(tp).strip() for tp in callback.type_params or []] == ['**P']
 
     methods = mod.contents['Methods']
     assert isinstance(methods, model.Class)
     variadic_method = methods.contents['variadic']
     assert isinstance(variadic_method, model.Function)
-    assert [ast.unparse(tp).strip() for tp in variadic_method.type_params] == ['*Ts']
+    assert [ast.unparse(tp).strip() for tp in variadic_method.type_params or []] == ['*Ts']
 
     callback_method = methods.contents['callback']
     assert isinstance(callback_method, model.Function)
-    assert [ast.unparse(tp).strip() for tp in callback_method.type_params] == ['**P']
+    assert [ast.unparse(tp).strip() for tp in callback_method.type_params or []] == ['**P']

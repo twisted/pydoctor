@@ -1270,8 +1270,8 @@ def test_pep_695_nested_generics_name_collision(systemcls: Type[model.System]) -
     assert isinstance(T_3, model.Attribute)
     # The following is a bit unfortunate
     assert ('<code><a href="index.html#T" class="internal-link" title="t.T">T</a></code>'
-            ) in flatten(epydoc2stan.type2stan(T_3))
+            ) in flatten(epydoc2stan.type2stan(T_3) or '')
 
     T_4 = mod.contents['Outer'].contents['Inner'].contents['T_4']
     assert isinstance(T_4, model.Attribute)
-    assert ('<code>V</code>') in flatten(epydoc2stan.type2stan(T_4))
+    assert ('<code>V</code>') in flatten(epydoc2stan.type2stan(T_4) or '')
