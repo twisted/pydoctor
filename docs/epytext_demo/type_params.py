@@ -26,17 +26,11 @@ def make_tuple[*Ts](*values: *Ts) -> tuple[*Ts]:  # TypeVarTuple.
 
 
 def traced[**P, R](func: Callable[P, R]) -> Callable[P, R]:
-    # ParamSpec preserves the callable's parameter signature.
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         print(f"Calling {func.__name__}")
         return func(*args, **kwargs)
 
     return wrapper
-
-
-# ---------------------------------------------------------------------------
-# Generic classes
-# ---------------------------------------------------------------------------
 
 class Box[T]:
     def __init__(self, value: T) -> None:
@@ -46,8 +40,6 @@ class Box[T]:
         return self._value
 
     def map[U](self, func: Callable[[T], U]) -> "Box[U]":
-        # U is a method-specific type parameter.
-        # Box is quoted to avoid evaluating it before class definition ends.
         return Box(func(self._value))
 
 
@@ -63,7 +55,5 @@ class Catalogue[T]:
 
 
 class Derived[T](Box[T]):
-    """Generic inheritance."""
-
     def duplicate(self) -> tuple[T, T]:
         return self._value, self._value
