@@ -677,8 +677,6 @@ class ModuleVistor(NodeVisitor):
             # store type variables
             if type_params is not None:
                 obj.type_params = type_params
-        if obj.kind is None:
-            obj.kind = default_kind
 
         # If it's not an attribute it means that the name is already denifed as function/class 
         # probably meaning that this attribute is a bound callable. 
