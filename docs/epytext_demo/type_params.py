@@ -52,13 +52,13 @@ class Box[T]:
 
 
 class Catalogue[T]:
-    # Class-scoped alias capturing the enclosing T.
-    type Items = list[T]
+    # Class-scoped alias
+    type Items[X] = list[X]
 
-    def __init__(self, items: Items) -> None:
+    def __init__(self, items: Items[T]) -> None:
         self._items = items
 
-    def items(self) -> Items:
+    def items(self) -> Items[T]:
         return self._items
 
 
