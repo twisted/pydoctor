@@ -14,7 +14,7 @@ with the following cumulative configuration option::
 
     --intersphinx=https://docs.python.org/3/objects.inv
 
-.. note:: The URL must point to the the ``objects.inv``.
+.. note:: The URL must point to the ``objects.inv``.
 
 Then, your interpreted text, with backticks (`````) using `restructuredtext` and
 with ``L{}`` tag using `epytext`, will be linked to the Python element. Example::
