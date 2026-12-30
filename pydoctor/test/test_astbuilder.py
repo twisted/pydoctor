@@ -3570,6 +3570,25 @@ def test_type_alias_definition(systemcls: Type[model.System]) -> None:
     assert attr.kind == model.DocumentableKind.TYPE_ALIAS
     assert ast.unparse(attr.value).strip() == "t.Literal['1', 1]"
 
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type alias statement introduced in Python 3.12')
+@systemcls_param
+def test_type_alias_ignored_assignment(systemcls: Type[model.System]) -> None:
+    src = '''
+    class Existing:
+        pass
+
+    type Existing = int
+    type Supported = str
+    '''
+    mod = fromText(src, systemcls=systemcls)
+
+    assert isinstance(mod.contents['Existing'], model.Class)
+
+    supported = mod.contents['Supported']
+    assert isinstance(supported, model.Attribute)
+    assert supported.kind == model.DocumentableKind.TYPE_ALIAS
+    assert ast.unparse(supported.value).strip() == 'str'
+
 @pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
 @systemcls_param
 def test_generic_type_alias_definition(systemcls: Type[model.System]) -> None:

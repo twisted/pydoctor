@@ -941,9 +941,12 @@ class ModuleVistor(NodeVisitor):
         # the rest of the code.
         supported_type_params = [t for t in node.type_params if isinstance(t, 
                                 (ast.TypeVar, ast.TypeVarTuple, ast.ParamSpec))]
-        self._handleAssignment(node.name, None, node.value, 
+        try:
+            self._handleAssignment(node.name, None, node.value, 
                                 node.lineno, 
                                 type_params=supported_type_params)
+        except IgnoreAssignment:
+            pass
 
     def _getClassFromMethodContext(self) -> Optional[model.Class]:
         func = self.builder.current
