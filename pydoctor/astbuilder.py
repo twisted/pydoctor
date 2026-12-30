@@ -67,7 +67,9 @@ def _handleAliasing(
         ctx: model.CanContainImportsDocumentable,
         target: str,
         expr: ast.expr | None,
-        annotation: ast.expr | None
+        annotation: ast.expr | None,
+        augassign: ast.operator | None, 
+        type_params: Sequence[ast.TypeVar | ast.TypeVarTuple | ast.ParamSpec] | None,
         ) -> bool:
     """If the given expression is a name assigned to a target that is not yet
     in use, create an alias.
@@ -76,6 +78,14 @@ def _handleAliasing(
     if annotation is not None:
         # If the assignment has an annotation, we don't want to create an alias
         # since this will make the assignment to be ignored down the line.
+        return False
+    if augassign is not None:
+        # An augmented assigment alone is no alias
+        return False
+    if type_params is not None:
+        # Type alias introduces with 'type' keyword should not create aliases.
+        # btw, type_params=[] != type_params=None since the former means that 
+        # the assignment is a type alias with no type parameters.
         return False
     if target in ctx.contents:
         return False
@@ -699,7 +709,8 @@ class ModuleVistor(NodeVisitor):
             ) -> None:
         module = self.builder.current
         assert isinstance(module, model.Module)
-        if not _handleAliasing(module, target, expr, annotation):
+        if not _handleAliasing(module, target, expr, annotation,
+                               augassign=augassign, type_params=type_params):
             self._handleModuleVar(target, annotation, expr, lineno, 
                                   augassign=augassign, type_params=type_params)
         else:
@@ -778,7 +789,8 @@ class ModuleVistor(NodeVisitor):
             ) -> None:
         cls = self.builder.current
         assert isinstance(cls, model.Class)
-        if not _handleAliasing(cls, target, expr, annotation):
+        if not _handleAliasing(cls, target, expr, annotation,
+                               augassign=augassign, type_params=type_params):
             self._handleClassVar(target, annotation, expr, lineno, 
                                  augassign=augassign, type_params=type_params)
         else:

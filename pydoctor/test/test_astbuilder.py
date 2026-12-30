@@ -3119,6 +3119,17 @@ def test_augmented_assignment_alone_is_not_documented(systemcls: Type[model.Syst
     assert 'var' not in mod.contents['c'].contents
 
 @systemcls_param
+def test_augmented_assignment_alone_is_not_an_alias(systemcls: Type[model.System]) -> None:
+    mod = fromText('''
+    var += int
+    class c:
+        var += str
+        ''')
+
+    assert mod.expandName('var') == 'var'
+    assert mod.contents['c'].expandName('var') == 'var'
+
+@systemcls_param
 def test_typealias_unstring(systemcls: Type[model.System]) -> None:
     """
     The type aliases are unstringed by the astbuilder
@@ -3562,13 +3573,13 @@ def test_docformat_variable_ignored_corner_case(capsys: CapSys) -> None:
 def test_type_alias_definition(systemcls: Type[model.System]) -> None:
     src = '''
     import typing as t
-    type One = t.Literal['1', 1]
+    type One = int
     '''
     mod = fromText(src, systemcls=systemcls)
     attr = mod.contents['One']
     assert isinstance(attr, model.Attribute)
     assert attr.kind == model.DocumentableKind.TYPE_ALIAS
-    assert ast.unparse(attr.value).strip() == "t.Literal['1', 1]"
+    assert ast.unparse(attr.value).strip() == "int"
 
 @pytest.mark.skipif(sys.version_info < (3,12), reason='Type alias statement introduced in Python 3.12')
 @systemcls_param
