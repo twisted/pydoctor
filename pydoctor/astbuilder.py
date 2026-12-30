@@ -12,7 +12,6 @@ from typing import (
     Any, Callable, Collection, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple,
     Type, TypeVar, Union, Set, cast
 )
-
 from pydoctor import epydoc2stan, model, extensions
 from pydoctor.astutils import (is_none_literal, is_typing_annotation, is_using_annotations, is_using_typing_final, node2dottedname, node2fullname, 
                                is__name__equals__main__, unstring_annotation, upgrade_annotation, iterassign, extract_docstring_linenum, infer_type, get_parents,
@@ -67,12 +66,17 @@ class IgnoreAssignment(Exception):
 def _handleAliasing(
         ctx: model.CanContainImportsDocumentable,
         target: str,
-        expr: Optional[ast.expr]
+        expr: ast.expr | None,
+        annotation: ast.expr | None
         ) -> bool:
     """If the given expression is a name assigned to a target that is not yet
     in use, create an alias.
     @return: L{True} iff an alias was created.
     """
+    if annotation is not None:
+        # If the assignment has an annotation, we don't want to create an alias
+        # since this will make the assignment to be ignored down the line.
+        return False
     if target in ctx.contents:
         return False
     full_name = node2fullname(expr, ctx)
@@ -87,8 +91,7 @@ _CONTROL_FLOW_BLOCKS:Tuple[Type[ast.stmt],...] = (ast.If, ast.While, ast.For, as
 """
 AST types that introduces a new control flow block, potentially conditionnal.
 """
-if sys.version_info >= (3, 10):
-    _CONTROL_FLOW_BLOCKS += (ast.Match,)
+_CONTROL_FLOW_BLOCKS += (ast.Match,)
 if sys.version_info >= (3, 11):
     _CONTROL_FLOW_BLOCKS += (ast.TryStar,)
 
@@ -683,7 +686,7 @@ class ModuleVistor(NodeVisitor):
             ) -> None:
         module = self.builder.current
         assert isinstance(module, model.Module)
-        if not _handleAliasing(module, target, expr):
+        if not _handleAliasing(module, target, expr, annotation):
             self._handleModuleVar(target, annotation, expr, lineno, augassign=augassign)
         else:
             raise IgnoreAssignment()
@@ -755,7 +758,7 @@ class ModuleVistor(NodeVisitor):
             ) -> None:
         cls = self.builder.current
         assert isinstance(cls, model.Class)
-        if not _handleAliasing(cls, target, expr):
+        if not _handleAliasing(cls, target, expr, annotation):
             self._handleClassVar(target, annotation, expr, lineno, augassign=augassign)
         else:
             raise IgnoreAssignment()

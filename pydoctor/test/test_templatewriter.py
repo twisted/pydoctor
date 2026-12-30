@@ -25,7 +25,7 @@ from pydoctor.themes import get_themes
 if TYPE_CHECKING:
     from twisted.web.template import Flattenable
     # Newer APIs from importlib_resources should arrive to stdlib importlib.resources in Python 3.9.
-    from importlib.abc import Traversable
+    from importlib.resources.abc import Traversable
 else:
     Traversable = object
 
@@ -95,6 +95,25 @@ def test_sidebar(theme: str) -> None:
     for p in mod_parts:
         assert p in mod_html, f"{p!r} not found in HTML: {mod_html}"
    
+@theme_param
+def test_sidebar_contents_all_private(theme: str) -> None:
+    src = '''
+    class C:
+        # all functions are private
+        def _f(): ...
+        def _h(): ...
+        
+        class D:
+            def l(): ...
+    '''
+    mod = fromText(src, modname='mod')
+    class_html = getHTMLOf(mod.contents['C'], theme)
+    assert 'class="childrenKindTitle private"' in class_html
+    assert 'class="childrenKindTitle"' in class_html
+
+    class2_html = getHTMLOf(mod.contents['C'].contents['D'], theme)
+    assert 'class="childrenKindTitle"' in class2_html
+
 @theme_param
 def test_simple(theme: str) -> None:
     src = '''
@@ -819,8 +838,8 @@ def test_ivar_field_order_precedence(capsys: CapSys) -> None:
 
     _sorted = sorted(Foo.contents.values(), key=system.membersOrder(Foo))
     names = [s.name for s in _sorted]
-    
-    assert names == ['b', 'a'] # should be 'b', 'a'.
+                     # auto-generated __init__
+    assert names == ['__init__', 'b', 'a'] # should be 'b', 'a'.
 
 
 src_crash_xml_entities = '''\

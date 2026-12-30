@@ -32,7 +32,7 @@ import attr
 from pydoctor.options import Options
 from pydoctor import factory, qnmatch, utils, linker, astutils, mro
 from pydoctor.epydoc.markup import ParsedDocstring
-from pydoctor.sphinx import CacheT, SphinxInventory
+from pydoctor.sphinx import CacheT, SphinxInventory, SphinxInventoryError
 
 if TYPE_CHECKING:
     from typing import Literal, Protocol, TypeAlias
@@ -729,7 +729,7 @@ class ClassHierarchyFinalizer:
         generic = cls.system.allobjects.get(_d:='typing.Generic', _d)
         if generic in bases and any(generic in _mro for _mro in bases_mros):
             # this is safe since we checked 'generic in bases'.
-            bases.remove(generic) # type: ignore[arg-type]
+            bases.remove(generic)
         
         try:
             return result + mro.c3_merge(*bases_mros, bases)
@@ -767,7 +767,7 @@ def get_constructors(cls:Class) -> Iterator[Function]:
     dunder_constructor = _find_dunder_constructor(cls)
     if dunder_constructor:
         yield dunder_constructor
-
+    
     # Then look for staticmethod/classmethod constructors,
     # This only happens at the local scope level (i.e not looking in super-classes).
     for fun in cls.contents.values():
@@ -788,6 +788,7 @@ def get_constructors(cls:Class) -> Iterator[Function]:
         if return_ann == cls.fullName() or \
             return_ann in ('typing.Self', 'typing_extensions.Self'):
             yield fun
+
 
 class Class(CanContainImportsDocumentable):
     kind = DocumentableKind.CLASS
@@ -1085,7 +1086,6 @@ class System:
         Typically the renderable element is the C{docstring}, but it can be the decorators, parameter default values or any other colorized AST.
         """
 
-        self.verboselevel = 0
         self.needsnl = False
         self.once_msgs: Set[Tuple[str, str]] = set()
 
@@ -1096,7 +1096,7 @@ class System:
         self.module_count = 0
         self.processing_modules: List[str] = []
         self.buildtime: datetime.datetime | None = datetime.datetime.now()
-        self.intersphinx = SphinxInventory(logger=self.msg)
+        self.intersphinx = SphinxInventory(self.msg, verbosity=self.options.verbosity)
         self._ast_parser = self.syntaxTreeParser()
 
         # Since privacy handling now uses fnmatch, we cache results so we don't re-run matches all the time.
@@ -1144,8 +1144,9 @@ class System:
 
     @property
     def root_names(self) -> Collection[str]:
-        """The top-level package/module names in this system."""
-        return {obj.name for obj in self.rootobjects}
+        """The top-level package/module names in this system, in processing order."""
+        # Keep insertion order: these names feed the default project name, which must be reproducible.
+        return dict.fromkeys(obj.name for obj in self.rootobjects).keys()
 
     def progress(self, section: str, i: int, n: Optional[int], msg: str) -> None:
         if n is None:
@@ -1156,7 +1157,7 @@ class System:
             print('\r'+d, msg, end='')
             sys.stdout.flush()
             if d == n:
-                self.needsnl = False
+                self.needsnl = False # type: ignore[unreachable]
                 print()
             else:
                 self.needsnl = True
@@ -1729,10 +1730,18 @@ class System:
         Download and parse intersphinx inventories based on configuration.
         """
         for url, base_url in self.options.intersphinx:
-            self.intersphinx.update(cache, url, base_url)
+            try:
+                self.intersphinx.update(cache, url, base_url)
+            except SphinxInventoryError as e:
+                self.msg('sphinx', str(e), thresh=-1)
+                self.parse_errors['sphinx inventory'].add(url)
         
         for path, base_url in self.options.intersphinx_file:
-            self.intersphinx.update_file(path, base_url)
+            try:
+                self.intersphinx.update_file(path, base_url)
+            except SphinxInventoryError as e:
+                self.msg('sphinx', str(e), thresh=-1)
+                self.parse_errors['sphinx inventory file'].add(path)
 
 
 def defaultPostProcess(system:'System') -> None:
@@ -1850,19 +1859,14 @@ class SystemBuilder(ISystemBuilder):
             return
         # Path validity check
         projBaseDir = self.system.options.projectbasedirectory
-        if projBaseDir is not None:
-            # Note: Path.is_relative_to() was only added in Python 3.9,
-            #       so we have to use this workaround for now.
-            try:
-                path.relative_to(projBaseDir)
-            except ValueError:
-                if self.system.options.htmlsourcebase:  
-                    # We now support building documentation when the source path is outside of the build directory.
-                    # We simply leave a warning and skip the sourceHref attribute.
-                    # https://github.com/twisted/pydoctor/issues/658
-                    # https://github.com/twisted/pydoctor/issues/870
-                    _warn_msg = f"No source links can be generated for module {path}: source path lies outside base directory {projBaseDir}"
-                    self.system.msg('addPackage', _warn_msg, once=True)
+        if projBaseDir is not None and not path.is_relative_to(projBaseDir):
+            if self.system.options.htmlsourcebase:
+                # We now support building documentation when the source path is outside of the build directory.
+                # We simply leave a warning and skip the sourceHref attribute.
+                # https://github.com/twisted/pydoctor/issues/658
+                # https://github.com/twisted/pydoctor/issues/870
+                _warn_msg = f"No source links can be generated for module {path}: source path lies outside base directory {projBaseDir}"
+                self.system.msg('addPackage', _warn_msg, once=True)
         parent: Optional[Package] = None
         if parent_name:
             _p = self.system.allobjects[parent_name]

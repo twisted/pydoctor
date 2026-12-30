@@ -3,6 +3,8 @@ from io import StringIO
 from pathlib import Path
 import re
 import sys
+import warnings
+import logging
 
 import pytest
 
@@ -10,7 +12,7 @@ from pydoctor.options import Options
 from pydoctor import driver
 from pydoctor.test.test_templatewriter import theme_param 
 
-from . import CapSys
+from . import CapLog, CapSys
 
 
 def geterrtext(*options: str) -> str:
@@ -344,6 +346,123 @@ def test_html_ids_dont_look_like_python_names(tmp_path: Path) -> None:
             assert re.findall(r'id="[a-z]+"', text, re.IGNORECASE) == ['id="basic"'], text
         else:
             assert re.findall(r'id="[a-z]+"', text, re.IGNORECASE) == [], text
+
+def test_no_such_option_exits_code0(tmp_path: Path) -> None:
+    """
+    When no such option is used in the config file it just ignores it and
+    continues normally, whith a warning message printed to stderr.
+    """
+    
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    conf_file = (tmp_path / "pydoctor_temp_conf")
+    with conf_file.open('w') as f:
+        f.write("[pydoctor]\nno-such-option = somevalue\n")
+
+    with warnings.catch_warnings(record=True) as w:
+        exit_code = driver.main(args=[
+            '--config', str(conf_file),
+            '--html-output', str(tmp_path / 'output'),
+            'pydoctor/test/testpackages/basic/'
+            ])
+    
+    assert exit_code == 0
+    assert [str(warn.message) for warn in w] == ["No such config option: 'no-such-option'"]
+
+def test_warnings_as_errors_configured_from_config_file_no_such_option_exits_code3(tmp_path: Path) -> None:
+    """
+    When `warnings-as-errors = true` is used it returns 3 as exit code when there are warnings.
+
+    We demonstrate this using a non existing configuration keyword
+    """
+    
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    conf_file = (tmp_path / "pydoctor_temp_conf")
+    with conf_file.open('w') as f:
+        f.write("[pydoctor]\nno-such-option = somevalue\nwarnings-as-errors = true\n")
+
+    with warnings.catch_warnings(record=True) as w:
+        exit_code = driver.main(args=[
+            '--config', str(conf_file),
+            '--html-output', str(tmp_path / 'output'),
+            'pydoctor/test/testpackages/basic/'
+            ])
+
+    assert exit_code == 3
+    assert [str(warn.message) for warn in w] == ["No such config option: 'no-such-option'"]
+
+def test_warnings_as_errors_configured_from_cli_option_no_such_option_exits_code3(tmp_path: Path) -> None:
+    """
+    When `-W` is used it returns 3 as exit code when there are warnings.
+
+    We demonstrate this using deprecated option --enable-intersphinx-cache. 
+    """
+    with warnings.catch_warnings(record=True) as w:
+        exit_code = driver.main(args=[
+            '-W', '--enable-intersphinx-cache', 
+            '--html-output', str(tmp_path / 'output'),
+            'pydoctor/test/testpackages/basic/'
+            ])
+
+    assert exit_code == 3
+    assert [str(warn.message) for warn in w] == ["The --enable-intersphinx-cache option is deprecated; the cache is now enabled by default."]
+
+def test_invalid_intersphinx_url_exits_code2(tmp_path: Path, capsys: CapSys, caplog: CapLog) -> None:
+    caplog.set_level(logging.ERROR)
+    # test for issue https://github.com/twisted/pydoctor/issues/751
+    exit_code = driver.main(args=['--html-output', 
+                                  str(tmp_path), 'pydoctor/test/testpackages/basic/', 
+                                  '--intersphinx=https://non-existing-website/56789/objects.inv'])
+    
+    assert ("Failed to get object inventory from https://non-existing-website/56789/objects.inv"
+        " (use -v to log traceback)") in capsys.readouterr().out
+    assert len(caplog.records) == 0
+    assert exit_code == 2
+
+def test_invalid_intersphinx_url_exits_code2_verbose(tmp_path: Path, capsys: CapSys, caplog: CapLog) -> None:
+    caplog.set_level(logging.ERROR)
+
+    # test for issue https://github.com/twisted/pydoctor/issues/751
+    exit_code = driver.main(args=['--html-output', 
+                                  str(tmp_path), 'pydoctor/test/testpackages/basic/', 
+                                  '--intersphinx=https://non-existing-website/56789/objects.inv', 
+                                  '-v'])
+    
+    assert ("Failed to get object inventory from https://non-existing-website/56789/objects.inv") in (out:=capsys.readouterr().out)
+    assert len(caplog.records) == 1
+    assert ("Could not retrieve intersphinx object.inv "
+        "from https://non-existing-website/56789/objects.inv") in caplog.text
+    assert "Traceback (most recent call last):" in caplog.text
+    from pydoctor.sphinx import _PROPOSE_VERBOSE
+    assert _PROPOSE_VERBOSE not in out
+    assert exit_code == 2
+    
+
+def test_invalid_intersphinx_file_exits_code2(tmp_path: Path, capsys: CapSys) -> None:
+    # test for issue https://github.com/twisted/pydoctor/issues/751
+    exit_code = driver.main(args=['--html-output', 
+                                  str(tmp_path), 'pydoctor/test/testpackages/basic/', 
+                                  '--intersphinx-file=/non-existing-file/56789/objects.inv'])
+    
+    assert ("Failed to read object inventory file from /non-existing-file/56789/objects.inv "
+            "(use -v to log traceback)") in capsys.readouterr().out
+    assert exit_code == 2
+
+def test_invalid_intersphinx_file_exits_code2_verbose(tmp_path: Path, capsys: CapSys, caplog: CapLog) -> None:
+    caplog.set_level(logging.ERROR)
+
+    # test for issue https://github.com/twisted/pydoctor/issues/751
+    exit_code = driver.main(args=['--html-output', 
+                                  str(tmp_path), 'pydoctor/test/testpackages/basic/', 
+                                  '--intersphinx-file=/non-existing-file/56789/objects.inv', 
+                                  '-v'])
+    
+    assert ("Failed to read object inventory file from /non-existing-file/56789/objects.inv") in (out:=capsys.readouterr().out)
+    assert len(caplog.records) == 1
+    assert "No such file or directory" in caplog.text
+    assert "Traceback (most recent call last):" in caplog.text
+    from pydoctor.sphinx import _PROPOSE_VERBOSE
+    assert _PROPOSE_VERBOSE not in out
+    assert exit_code == 2
 
 @theme_param
 def test_html_main_tag_present(tmp_path: Path, theme: str) -> None:
