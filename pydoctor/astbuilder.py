@@ -939,13 +939,6 @@ class ModuleVistor(NodeVisitor):
             self._handleAssignmentDoc(node, node.target)
 
     def visit_TypeAlias(self, node: ast.TypeAlias) -> None:
-        # what we do with type_params is (and this true for functions and classes as well):
-        # - map it to a dict of name to type var, the names are supposed to be unique like arguments of a function.
-        #   we do not trigger warnings if the names clashes: pydoctor is not a checker
-        # - when the annotations are rendered, manually link the typevar names to the definition.
-        #   so in the case of a class the type variables the bases will link to the class it self, and for all
-        #   methods the class's type var are accumulated with the eventual method's.
-
         # Implemetation note: we determine a type alias kind by given a non-None value to
         # type_param argument, even that is an empty list it's still relevant for 
         # the rest of the code.
