@@ -1085,6 +1085,16 @@ class System:
         Dict from the name of the thing we're rendering (C{section}) to the FullNames of objects for which the rendereable elements failed to parse.
         Typically the renderable element is the C{docstring}, but it can be the decorators, parameter default values or any other colorized AST.
         """
+        self.newfields: Dict[str, Tuple[str, str]] = {}
+        """
+        Custom fields declared with C{newfield}, mapping each field tag to its
+        singular and plural heading.
+        """
+        self._newfield_origins: Dict[str, Tuple[Documentable, int]] = {}
+        """
+        Declaration source and line of each custom field, used to avoid reporting
+        the same declaration more than once.
+        """
 
         self.needsnl = False
         self.once_msgs: Set[Tuple[str, str]] = set()

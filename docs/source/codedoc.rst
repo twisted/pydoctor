@@ -155,11 +155,44 @@ Here are the supported fields (written with ReStructuredText format, but same fi
     - ``:since:``, document the date and/or version since a component is present in the API.
     - ``:author:``, document the author of a component, generally a module.
 
-.. note:: Currently, any other fields will be considered "unknown" and will be flagged as such. 
+.. note:: Any other field that is not declared with ``newfield`` (see below) will be considered "unknown" and will be flagged as such.
     See `"fields" issues <https://github.com/twisted/pydoctor/issues?q=is%3Aissue+is%3Aopen+fields>`_
     for discussions and improvements.
 
 .. note:: Unlike Sphinx, ``vartype`` and ``kwtype`` are not recognized as valid fields, we simply use ``type`` everywhere.
+
+Custom fields
+~~~~~~~~~~~~~
+
+Custom fields can be declared in a docstring with the ``newfield`` field.
+This is available in both epytext and reStructuredText documentation::
+
+    :newfield contributor: Contributor, Contributors (Alphabetical Order)
+
+    :contributor: Alice
+    :contributor: Bob
+
+In epytext, write ``@newfield contributor: Contributor, Contributors`` instead.
+
+The argument of ``newfield`` is the name of the new field and its body is the
+heading used to display it. When the heading contains a comma, the text before
+the first comma is used when the field has a single value, and the rest when it
+has several values. In the example above, the two contributors are displayed
+under "Contributors (Alphabetical Order)"; a single contributor would be
+displayed under "Contributor".
+
+Custom fields are displayed after the built-in sections and before unknown
+fields, each in a table under its heading, like ``note`` fields.
+New fields are global to the project: once declared, they can be used in the
+docstrings of any object. Declare them in a module or class docstring to make
+sure they are available regardless of the order in which the documentation is
+generated.
+
+Field names are case-insensitive and must start with an ASCII letter. They can
+contain ASCII letters, digits and underscores. A declaration with an invalid name, an
+empty heading, or the name of a built-in field is rejected. When a field is
+declared more than once, the first declaration wins. These problems are reported
+when the declaration is parsed.
 
 Type fields
 ~~~~~~~~~~~
