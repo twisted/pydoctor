@@ -1159,8 +1159,8 @@ input[type="search"]::-webkit-search-results-decoration { display: none; }
     background-color: transparent!important;
 }
 
-/* Constant values repr */
-pre.constant-value              { padding: .5em; }
+/* Attribute values repr */
+pre.attribute-value             { padding: .5em; }
 .rst-variable-linewrap          { color: #604000; font-weight: bold; }
 .rst-variable-ellipsis          { color: #604000; font-weight: bold; }
 .rst-variable-quote             { color: #604000; font-weight: bold; }

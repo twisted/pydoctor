@@ -1004,7 +1004,7 @@ def _format_attribute_value(obj: model.Attribute) -> Iterator["Flattenable"]:
 
     # yield the value repr.
     row = tags.tr()
-    row(tags.td(tags.pre(class_='constant-value')(value_repr)))
+    row(tags.td(tags.pre(class_='attribute-value')(value_repr)))
     yield row
 
 def format_attribute_value(obj: model.Attribute) -> "Flattenable":

@@ -1258,12 +1258,12 @@ def test_pep_695_nested_generics_name_collision(systemcls: Type[model.System]) -
     
     T_1 = mod.contents['Outer'].contents['T_1']
     assert isinstance(T_1, model.Attribute)
-    assert ('<pre class="constant-value"><code>bool[<wbr></wbr>'
+    assert ('<pre class="attribute-value"><code>bool[<wbr></wbr>'
             '<a href="#T" class="internal-link" title="t.Outer.T">T</a>]</code></pre>') in flatten(epydoc2stan.format_attribute_value(T_1))
 
     T_2 = mod.contents['Outer'].contents['Inner'].contents['T_2']
     assert isinstance(T_2, model.Attribute)
-    assert ('<pre class="constant-value"><code>bool[<wbr></wbr>'
+    assert ('<pre class="attribute-value"><code>bool[<wbr></wbr>'
             '<a href="#T" class="internal-link" title="t.Outer.Inner.T">T</a>]</code></pre>') in flatten(epydoc2stan.format_attribute_value(T_2))
 
     T_3 = mod.contents['Outer'].contents['Inner'].contents['T_3']

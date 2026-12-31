@@ -1614,7 +1614,7 @@ def test_constant_values_rst(capsys: CapSys) -> None:
 
     expected = ('<table class="valueTable"><tr class="fieldStart">'
                 '<td class="fieldName">Value</td></tr><tr><td>'
-                '<pre class="constant-value"><code>(<wbr></wbr>'
+                '<pre class="attribute-value"><code>(<wbr></wbr>'
                 '<a href="pack.mod1.html#f" class="internal-link" title="pack.mod1.f">f</a>)</code></pre></td></tr></table>')
     
     attr = mod.contents['CONST']
@@ -2259,7 +2259,7 @@ def test_attribute_value_get_type_params_references(capsys: CapSys) -> None:
         thing: Final = bool[T]
     '''
     expected = ('<td class="fieldName">Value</td></tr><tr>'
-                '<td><pre class="constant-value">'
+                '<td><pre class="attribute-value">'
                 '<code>bool[<wbr></wbr>T]</code></pre></td>')
     mod = fromText(src, modname='t')
     thing = mod.contents['C'].contents['thing']
