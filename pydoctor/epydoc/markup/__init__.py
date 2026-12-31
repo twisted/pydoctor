@@ -208,7 +208,7 @@ class ParsedDocstring(abc.ABC):
     def to_text(self) -> str:
         """
         Translate this docstring to a string.
-        The default implementation depends on L{to_node()}.
+        The default implementation depends on L{to_node}.
         """
         doc = self.to_node()
         return ''.join(node2stan.gettext(doc))
@@ -352,8 +352,8 @@ def append_warnings(warns:List[str], errs:List['ParseError'], lineno:int) -> Non
     """
     Utility method to create non fatal L{ParseError}s and append them to the provided list.
 
-    @param warns: The warnings strings
-    @param errs: The list of errors
+    @param warns: The warnings strings.
+    @param errs: The list of errors.
     """
     for warn in warns:
         errs.append(ParseError(warn, linenum=lineno, is_fatal=False))
