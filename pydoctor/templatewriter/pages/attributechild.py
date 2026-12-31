@@ -86,4 +86,4 @@ class AttributeChild(TemplateElement):
         if self.ob.kind not in self.ob.system.show_attr_value or self.ob.value is None:
             return tag.clear()
         # Attribute is a constant/type alias (with a value), then display it's value
-        return epydoc2stan.format_constant_value(self.ob)
+        return epydoc2stan.format_attribute_value(self.ob)

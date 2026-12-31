@@ -1622,7 +1622,7 @@ def test_constant_values_rst(capsys: CapSys) -> None:
 
     docstring2html(attr)
 
-    assert ''.join(flatten(epydoc2stan.format_constant_value(attr)).splitlines()) == expected
+    assert ''.join(flatten(epydoc2stan.format_attribute_value(attr)).splitlines()) == expected
 
     
 def test_warns_field(capsys: CapSys) -> None:
@@ -2265,5 +2265,5 @@ def test_attribute_value_get_type_params_references(capsys: CapSys) -> None:
     thing = mod.contents['C'].contents['thing']
     assert isinstance(thing, model.Attribute)
     assert expected in ''.join(flatten(
-        epydoc2stan.format_constant_value(
+        epydoc2stan.format_attribute_value(
         thing)).splitlines())
