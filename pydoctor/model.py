@@ -162,6 +162,8 @@ class Documentable:
     def setup(self) -> None:
         self.contents: Dict[str, Documentable] = {}
         self._linker: Optional['linker.DocstringLinker'] = None
+        self.type_params: Sequence[ast.TypeVar | ast.TypeVarTuple | ast.ParamSpec] | None = None
+        """Always None for modules."""
 
     def setDocstring(self, node: astutils.Str) -> None:
         lineno, doc = astutils.extract_docstring(node)
@@ -970,6 +972,7 @@ class FunctionOverload:
     signature: Signature | None 
     decorators: Sequence[ast.expr]
     parsed_signature: ParsedDocstring | None = None # set in get_parsed_signature()
+    type_params: Sequence[ast.TypeVar | ast.TypeVarTuple | ast.ParamSpec] | None = None
 
 class Attribute(Inheritable):
     kind: Optional[DocumentableKind] = DocumentableKind.ATTRIBUTE

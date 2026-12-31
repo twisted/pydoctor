@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from textwrap import dedent
 from typing import Optional, Tuple, Type, List, overload, cast
 import ast
@@ -3118,6 +3119,17 @@ def test_augmented_assignment_alone_is_not_documented(systemcls: Type[model.Syst
     assert 'var' not in mod.contents['c'].contents
 
 @systemcls_param
+def test_augmented_assignment_alone_is_not_an_alias(systemcls: Type[model.System]) -> None:
+    mod = fromText('''
+    var += int
+    class c:
+        var += str
+        ''')
+
+    assert mod.expandName('var') == 'var'
+    assert mod.contents['c'].expandName('var') == 'var'
+
+@systemcls_param
 def test_typealias_unstring(systemcls: Type[model.System]) -> None:
     """
     The type aliases are unstringed by the astbuilder
@@ -3556,3 +3568,155 @@ def test_docformat_variable_ignored_corner_case(capsys: CapSys) -> None:
     assert 'href' in docstring2html(s.allobjects['test.sub.subsub'])
     assert 'href' in docstring2html(s.allobjects['test.sub.subsub.thing'])
 
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
+@systemcls_param
+def test_type_alias_definition(systemcls: Type[model.System]) -> None:
+    src = '''
+    import typing as t
+    type One = int
+    '''
+    mod = fromText(src, systemcls=systemcls)
+    attr = mod.contents['One']
+    assert isinstance(attr, model.Attribute)
+    assert attr.kind == model.DocumentableKind.TYPE_ALIAS
+    assert attr.value
+    assert ast.unparse(attr.value).strip() == "int"
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type alias statement introduced in Python 3.12')
+@systemcls_param
+def test_type_alias_ignored_assignment(systemcls: Type[model.System]) -> None:
+    src = '''
+    class Existing:
+        pass
+
+    type Existing = int
+    type Supported = str
+    '''
+    mod = fromText(src, systemcls=systemcls)
+
+    assert isinstance(mod.contents['Existing'], model.Class)
+
+    supported = mod.contents['Supported']
+    assert isinstance(supported, model.Attribute)
+    assert supported.kind == model.DocumentableKind.TYPE_ALIAS
+    assert supported.value
+    assert ast.unparse(supported.value).strip() == 'str'
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
+@systemcls_param
+def test_generic_type_alias_definition(systemcls: Type[model.System]) -> None:
+    src = '''
+    import typing as t
+    type One[T] = t.Literal['1', 1, T]
+    '''
+    mod = fromText(src, systemcls=systemcls)
+    attr = mod.contents['One']
+    assert isinstance(attr, model.Attribute)
+    assert attr.kind == model.DocumentableKind.TYPE_ALIAS
+    assert attr.value
+    assert ast.unparse(attr.value).strip() == "t.Literal['1', 1, T]"
+    assert [ast.unparse(tp).strip() for tp in attr.type_params or []] == ['T']
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
+@systemcls_param
+def test_generic_type_alias_with_typevartuple_and_paramspec(systemcls: Type[model.System]) -> None:
+    src = '''
+    import typing as t
+    type TupleAlias[*Ts] = tuple[*Ts]
+    type CallableAlias[**P] = t.Callable[P, int]
+    '''
+    mod = fromText(src, systemcls=systemcls)
+
+    tuple_alias = mod.contents['TupleAlias']
+    assert isinstance(tuple_alias, model.Attribute)
+    assert tuple_alias.kind == model.DocumentableKind.TYPE_ALIAS
+    assert tuple_alias.value
+    assert ast.unparse(tuple_alias.value).strip() == 'tuple[*Ts,]'
+    assert [ast.unparse(tp).strip() for tp in tuple_alias.type_params or []] == ['*Ts']
+
+    callable_alias = mod.contents['CallableAlias']
+    assert isinstance(callable_alias, model.Attribute)
+    assert callable_alias.kind == model.DocumentableKind.TYPE_ALIAS
+    assert callable_alias.value
+    assert ast.unparse(callable_alias.value).strip() == 't.Callable[P, int]'
+    assert [ast.unparse(tp).strip() for tp in callable_alias.type_params or []] == ['**P']
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
+@systemcls_param
+def test_nested_type_alias_definition(systemcls: Type[model.System]) -> None:
+    src = '''
+    import typing as t
+    class C:
+        type One = t.Literal['1', 1]
+        class B:
+            type Three = One[2]
+    '''
+    mod = fromText(src, systemcls=systemcls)
+    attr = mod.contents['C'].contents['One']
+    assert isinstance(attr, model.Attribute)
+    assert attr.kind == model.DocumentableKind.TYPE_ALIAS
+    assert attr.value
+    assert ast.unparse(attr.value).strip() == "t.Literal['1', 1]"
+
+    attr2 = mod.contents['C'].contents['B'].contents['Three']
+    assert isinstance(attr2, model.Attribute)
+    assert attr2.kind == model.DocumentableKind.TYPE_ALIAS
+    assert attr2.value
+    assert ast.unparse(attr2.value).strip() == "One[2]"
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
+@systemcls_param
+def test_typevar_generic_method(systemcls: Type[model.System]) -> None:
+    src = '''
+    class C:
+        def __init__[T](self, thing: T): ...
+    '''
+    mod = fromText(src, modname='t', systemcls=systemcls)
+    init = mod.contents['C'].contents['__init__']
+    assert isinstance(init, model.Function)
+    assert [ast.unparse(tp).strip() for tp in init.type_params or []] == ['T']
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
+@systemcls_param
+def test_typevar_source_of_overloaded_function(systemcls: Type[model.System]) -> None:
+    src = '''
+    from typing import overload
+    class C[T, S]: ...
+    '''
+    mod = fromText(src, modname='t', systemcls=systemcls)
+    C = mod.contents['C']
+    assert isinstance(C, model.Class)
+    assert [ast.unparse(tp).strip() for tp in C.type_params or []] == ['T', 'S']
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='Type variable introduced in Python 3.12')
+@systemcls_param
+def test_typevartuple_and_paramspec_class_and_method(systemcls: Type[model.System]) -> None:
+    src = '''
+    import typing as t
+
+    class Variadic[*Ts]: ...
+    class Callback[**P]: ...
+
+    class Methods:
+        def variadic[*Ts](self, values: tuple[*Ts]): ...
+        def callback[**P](self, callback: t.Callable[P, int]): ...
+    '''
+    mod = fromText(src, modname='t', systemcls=systemcls)
+
+    variadic = mod.contents['Variadic']
+    assert isinstance(variadic, model.Class)
+    assert [ast.unparse(tp).strip() for tp in variadic.type_params or []] == ['*Ts']
+
+    callback = mod.contents['Callback']
+    assert isinstance(callback, model.Class)
+    assert [ast.unparse(tp).strip() for tp in callback.type_params or []] == ['**P']
+
+    methods = mod.contents['Methods']
+    assert isinstance(methods, model.Class)
+    variadic_method = methods.contents['variadic']
+    assert isinstance(variadic_method, model.Function)
+    assert [ast.unparse(tp).strip() for tp in variadic_method.type_params or []] == ['*Ts']
+
+    callback_method = methods.contents['callback']
+    assert isinstance(callback_method, model.Function)
+    assert [ast.unparse(tp).strip() for tp in callback_method.type_params or []] == ['**P']

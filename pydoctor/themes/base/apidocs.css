@@ -1194,8 +1194,8 @@ input[type="search"]::-webkit-search-results-decoration { display: none; }
     background-color: transparent!important;
 }
 
-/* Constant values repr */
-pre.constant-value              { padding: .5em; }
+/* Attribute values repr */
+pre.attribute-value             { padding: .5em; }
 .rst-variable-linewrap          { color: #604000; font-weight: bold; }
 .rst-variable-ellipsis          { color: #604000; font-weight: bold; }
 .rst-variable-quote             { color: #604000; font-weight: bold; }
@@ -1211,6 +1211,7 @@ pre.constant-value              { padding: .5em; }
 .rst-re-op                      { color: #fc7844; }
 .rst-re-group                   { color: #309078; }
 .rst-re-ref                     { color: #890000; }
+.rst-type-param                 { color: #7147b8 }
 
 /* highlight the targeted item with "#" */
 #child-list a:target ~ .functionHeader, #child-list a:target ~ .functionBody{

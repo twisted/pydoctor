@@ -1,3 +1,4 @@
+import sys
 from typing import List, Optional, Type, cast, TYPE_CHECKING
 import re
 
@@ -1613,7 +1614,7 @@ def test_constant_values_rst(capsys: CapSys) -> None:
 
     expected = ('<table class="valueTable"><tr class="fieldStart">'
                 '<td class="fieldName">Value</td></tr><tr><td>'
-                '<pre class="constant-value"><code>(<wbr></wbr>'
+                '<pre class="attribute-value"><code>(<wbr></wbr>'
                 '<a href="pack.mod1.html#f" class="internal-link" title="pack.mod1.f">f</a>)</code></pre></td></tr></table>')
     
     attr = mod.contents['CONST']
@@ -1621,7 +1622,7 @@ def test_constant_values_rst(capsys: CapSys) -> None:
 
     docstring2html(attr)
 
-    assert ''.join(flatten(epydoc2stan.format_constant_value(attr)).splitlines()) == expected
+    assert ''.join(flatten(epydoc2stan.format_attribute_value(attr)).splitlines()) == expected
 
     
 def test_warns_field(capsys: CapSys) -> None:
@@ -2248,3 +2249,21 @@ def test_function_signature_html(signature: str, expected: str) -> None:
     # This little trick makes it possible to back reproduce the original signature from the genrated HTML.
     html = flatten(format_signature(docfunc))
     assert html == expected
+
+@pytest.mark.skipif(sys.version_info < (3,12), reason='type variables introduced in python 3.12')
+def test_attribute_value_get_type_params_references(capsys: CapSys) -> None:
+    # The outout is currently sub-optimal since no links to type variables are generated. 
+    src = '''
+    from typing import Final
+    class C[T]:
+        thing: Final = bool[T]
+    '''
+    expected = ('<td class="fieldName">Value</td></tr><tr>'
+                '<td><pre class="attribute-value">'
+                '<code>bool[<wbr></wbr>T]</code></pre></td>')
+    mod = fromText(src, modname='t')
+    thing = mod.contents['C'].contents['thing']
+    assert isinstance(thing, model.Attribute)
+    assert expected in ''.join(flatten(
+        epydoc2stan.format_attribute_value(
+        thing)).splitlines())

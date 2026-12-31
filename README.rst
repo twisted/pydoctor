@@ -74,6 +74,8 @@ in development
 ^^^^^^^^^^^^^^
 
 * Drop support for Python 3.9.
+* Add support for rendering the ``type`` statement introduced in Python 3.12 (PEP-695).
+* Add support for rendering the embedded type variable declarations in class or function introduced in Python 3.12 (PEP-695).
 * When option ``-W/--warnings-as-errors`` is used, pydoctor exits with code 3 when it issues any warning.
 * Better ``attrs`` support: generate precise ``__init__`` method from analyzed fields, supports 
   principal ``attrs`` idioms: 
