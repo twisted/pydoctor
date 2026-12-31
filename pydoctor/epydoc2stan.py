@@ -624,7 +624,8 @@ def parse_docstring(
 
     # fetch the parser function
     try:
-        parser = get_parser_by_name(docformat, _objclass(obj))
+        parser = get_parser_by_name(docformat, _objclass(obj),
+                                    enable_unsecure_directives=obj.system.options.enable_unsecure_directives)
     except (ImportError, AttributeError) as e:
         _err = 'Error trying to fetch %r parser:\n\n    %s: %s\n\nUsing plain text formatting only.'%(
             docformat, e.__class__.__name__, e)

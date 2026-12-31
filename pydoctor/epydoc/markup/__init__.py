@@ -86,18 +86,23 @@ def get_supported_docformats() -> Iterator[str]:
         else:
             yield moduleName
 
-def get_parser_by_name(docformat: str, objclass: ObjClass | None = None) -> ParserFunction:
+def get_parser_by_name(docformat: str, objclass: ObjClass | None = None,
+                       *, enable_unsecure_directives: bool = False) -> ParserFunction:
     """
     Get the C{parse_docstring(str, List[ParseError]) -> ParsedDocstring} function based on a parser name. 
 
+    @param enable_unsecure_directives: Whether to enable docutils features
+        that are disabled by default for security reasons (C{raw} and file
+        insertion, such as the C{include} directive). Only the
+        reStructuredText-based parsers use this flag.
     @raises ImportError: If the parser could not be imported, probably meaning that your are missing a dependency
         or it could be that the docformat name do not match any know L{pydoctor.epydoc.markup} submodules.
     """
     mod = import_module(f'pydoctor.epydoc.markup.{docformat}')
     # We can be sure the 'get_parser' function exist and is "correct" 
     # since the docformat is validated beforehand.
-    get_parser: Callable[[ObjClass | None], ParserFunction] = mod.get_parser
-    return get_parser(objclass)
+    get_parser: Callable[..., ParserFunction] = mod.get_parser
+    return get_parser(objclass, enable_unsecure_directives=enable_unsecure_directives)
 
 def processtypes(parse:ParserFunction) -> ParserFunction:
     """

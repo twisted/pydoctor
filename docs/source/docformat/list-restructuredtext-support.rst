@@ -3,6 +3,11 @@
 List of ReST directives
 =======================
 
+.. note::
+    The ``.. include::`` and ``.. raw::`` directives are disabled by default for
+    security reasons. Use the ``--enable-unsecure-directives`` option to enable them
+    and the other file insertion features.
+
 .. list-table:: List of ReST directives and status whether they are supported or unsupported by PyDoctor
    :header-rows: 1
 

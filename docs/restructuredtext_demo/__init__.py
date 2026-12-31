@@ -212,7 +212,8 @@ Admonitions
 .. admonition:: Purple
 
    This needs additionnal CSS for the new "rst-admonition-purple" class.
-   Include additional CSS by defining a raw block::
+   Include additional CSS by defining a raw block (requires the
+   ``--enable-unsecure-directives`` option)::
 
     .. raw:: html
 
