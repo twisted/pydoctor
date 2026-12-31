@@ -8,7 +8,7 @@ pydoctor
   :target: https://github.com/twisted/pydoctor/actions/workflows/unit.yaml
 
 .. image:: https://codecov.io/gh/twisted/pydoctor/branch/master/graph/badge.svg
-  :target: https://codecov.io/gh/twisted/pydoctor
+  :target: https://github.com/twisted/pydoctor
 
 .. image:: https://img.shields.io/badge/-documentation-blue
   :target: https://pydoctor.readthedocs.io/
@@ -270,7 +270,7 @@ pydoctor 23.4.0
 * If none of a function's parameters have documentation, do not render the parameter table.
 * Themes have been adjusted to render annotations more concisely.
 * Fix a rare crash in the type inference. 
-  Invalid python code like a set of lists would raise an uncaught TypeError in the evaluation.
+  Invalid python code like a set of lists would raise a uncaught TypeError in the evaluation.
 * Support when source path lies outside base directory (``--project-base-dir``).
   Since pydoctor support generating docs for multiple packages, 
   it is not certain that all of the source is even viewable below a single URL. 
