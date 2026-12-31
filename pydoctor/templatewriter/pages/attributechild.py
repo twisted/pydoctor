@@ -82,8 +82,14 @@ class AttributeChild(TemplateElement):
         return self.docgetter.get(self.ob)
 
     @renderer
-    def constantValue(self, request: object, tag: Tag) -> "Flattenable":
+    def attributeValue(self, request: object, tag: Tag) -> "Flattenable":
         if self.ob.kind not in self.ob.system.show_attr_value or self.ob.value is None:
             return tag.clear()
         # Attribute is a constant/type alias (with a value), then display it's value
         return epydoc2stan.format_attribute_value(self.ob)
+
+    @renderer
+    def constantValue(self, request: object, tag: Tag) -> "Flattenable":
+        from pydoctor.utils import warn
+        warn("constantValue renderer is deprecated, use attributeValue instead")
+        return self.attributeValue(request, tag)
