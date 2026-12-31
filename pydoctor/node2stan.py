@@ -67,6 +67,51 @@ def _valid_identifier(s: str) -> str:
     """Remove invalid characters to create valid CSS identifiers. """
     return _VALID_IDENTIFIER_RE.sub('', s)
 
+def _parse_rst_xref(text: str) -> tuple[str, str, bool]:
+    """
+    Parse an RST cross-reference.
+
+    Support the Sphinx target prefixes:
+
+      - C{~} shows only the last component of the target as the label;
+      - a leading C{.} searches the current object's namespace first.
+        The dot is kept at the start of the target so the linker can see it;
+      - C{!} suppresses the link and the warning for a missing target.
+
+    @param text: The text of the title reference node.
+    @return: The label, the target, and whether the link is suppressed.
+    """
+    suppress_link = text.startswith('!')
+    if suppress_link:
+        text = text[1:]
+
+    m = _TARGET_RE.match(text)
+    if m:
+        label, target = m.groups()
+        explicit_title = True
+    else:
+        label = target = text
+        explicit_title = False
+
+    relative = False
+    short = False
+    while target[:1] in ('~', '.'):
+        if target[0] == '~':
+            short = True
+        else:
+            relative = True
+        target = target[1:]
+
+    if not explicit_title:
+        label = label.lstrip('.')
+        if short:
+            label = label.lstrip('~.').rsplit('.', 1)[-1]
+
+    if relative:
+        target = f'.{target}'
+
+    return label, target, suppress_link
+
 class HTMLTranslator(html4css1.HTMLTranslator):
     """
     Pydoctor's HTML translator.
@@ -113,7 +158,6 @@ class HTMLTranslator(html4css1.HTMLTranslator):
         else:
             self._link_xref = lambda target, label, lineno: Tag('code')(self._linker.link_xref(target, label, lineno))
 
-
     # Handle interpreted text (crossreferences)
     def visit_title_reference(self, node: nodes.title_reference) -> None:
         lineno = get_lineno(node)
@@ -128,22 +172,27 @@ class HTMLTranslator(html4css1.HTMLTranslator):
     
     def _handle_reference(self, node: nodes.title_reference, link_func: Callable[[str, "Flattenable"], "Flattenable"]) -> None:
         label: "Flattenable"
+        target: str
+        suppress_link = False
         if 'refuri' in node.attributes:
             # Epytext parsed or manually constructed nodes.
             label, target = node2stan(node.children, self._linker), node.attributes['refuri']
         else:
             # RST parsed.
-            m = _TARGET_RE.match(node.astext())
-            if m:
-                label, target = m.groups()
-            else:
-                label = target = node.astext()
+            label, target, suppress_link = _parse_rst_xref(node.astext())
         
         # Support linking to functions and methods with () at the end
         if target.endswith('()'):
             target = target[:len(target)-2]
 
-        self.body.append(flatten(link_func(target, label)))
+        if suppress_link:
+            # A Sphinx ``!`` prefix renders the reference as text without a link.
+            if self._document_is_code:
+                self.body.append(flatten(label))
+            else:
+                self.body.append(flatten(tags.code(label)))
+        else:
+            self.body.append(flatten(link_func(target, label)))
         raise nodes.SkipNode()
 
     def visit_code(self, node: code) -> None:

@@ -102,6 +102,8 @@ in development
   no longer varies with ``PYTHONHASHSEED`` (fixes issue #138).
 * A variable that has a type annotation will not be considered an alias.
 * Add button to show/hide docstest prompts.
+* Support the Sphinx target prefixes ``~``, ``.`` and ``!`` in reStructuredText
+  cross-references (fixes issue #827).
 
 pydoctor 25.10.1
 ^^^^^^^^^^^^^^^^

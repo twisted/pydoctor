@@ -321,7 +321,8 @@ class DocstringLinker(Protocol):
         even if it has to look in places where Python itself would not.
 
         @param target: The name of the Python identifier that
-            should be linked to.
+            should be linked to. A leading dot searches the current
+            object's namespace first (Sphinx target prefix C{.}).
         @param label: The label to show for the link.
         @param lineno: The line number within the docstring at which the
             crossreference is located.
