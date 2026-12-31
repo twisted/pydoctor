@@ -102,6 +102,8 @@ in development
   no longer varies with ``PYTHONHASHSEED`` (fixes issue #138).
 * A variable that has a type annotation will not be considered an alias.
 * Add button to show/hide docstest prompts.
+* Support the Sphinx target prefixes ``~``, ``.`` and ``!`` in reStructuredText
+  cross-references (fixes issue #827).
 
 pydoctor 25.10.1
 ^^^^^^^^^^^^^^^^
@@ -268,7 +270,7 @@ pydoctor 23.4.0
 * If none of a function's parameters have documentation, do not render the parameter table.
 * Themes have been adjusted to render annotations more concisely.
 * Fix a rare crash in the type inference. 
-  Invalid python code like a set of lists would raise a uncaught TypeError in the evaluation.
+  Invalid python code like a set of lists would raise an uncaught TypeError in the evaluation.
 * Support when source path lies outside base directory (``--project-base-dir``).
   Since pydoctor support generating docs for multiple packages, 
   it is not certain that all of the source is even viewable below a single URL. 
