@@ -278,6 +278,10 @@ class FieldHandler:
         self.authors: List[Field] = []
         self.sinces: List[Field] = []
         self.unknowns: DefaultDict[str, List[FieldDesc]] = defaultdict(list)
+        self.newfields: Dict[str, List[Field]] = {}
+        """
+        Values of the custom fields defined with C{newfield}, grouped by field tag.
+        """
 
     def set_param_types_from_annotations(
             self, annotations: Mapping[str, Optional[ast.expr]]
@@ -441,6 +445,9 @@ class FieldHandler:
     handle_ivar = handled_elsewhere
     handle_cvar = handled_elsewhere
     handle_var = handled_elsewhere
+    # New fields are registered when their docstring is parsed, see
+    # L{_register_newfield()}. This handler only marks the declaration as handled.
+    handle_newfield = handled_elsewhere
 
     def handle_raises(self, field: Field) -> None:
         name = field.arg
@@ -481,9 +488,25 @@ class FieldHandler:
         field.report(f"Unknown field '{name}'" )
         self.unknowns[name].append(FieldDesc(name=field.arg, body=field.format()))
 
+    def _add_newfield_handler(self, name: str) -> None:
+        """
+        Dynamically add a handler for the custom field C{name} to this instance.
+        """
+        def handle_value(field: Field) -> None:
+            self.newfields.setdefault(name, []).append(field)
+        setattr(self, 'handle_' + name, handle_value)
+
     def handle(self, field: Field) -> None:
-        m = getattr(self, 'handle_' + field.tag, self.handleUnknownField)
-        m(field)
+        handler: Optional[Callable[[Field], None]] = getattr(self, 'handle_' + field.tag, None)
+        if handler is None:
+            if field.tag in self.obj.system.newfields:
+                # The custom field was declared in another docstring, so
+                # add the missing handler now instead of reporting it as unknown.
+                self._add_newfield_handler(field.tag)
+                handler = getattr(self, 'handle_' + field.tag)
+            else:
+                handler = self.handleUnknownField
+        handler(field)
 
     def resolve_types(self) -> None:
         """Merge information from 'param'/'keyword' fields and AST analysis."""
@@ -565,10 +588,57 @@ class FieldHandler:
                       ('Present Since', 'Present Since', self.sinces),
                       ('Note', 'Notes', self.notes)):
             r += format_field_list(*s_p_l)
+        for name, fields in self.newfields.items():
+            singular, plural = self.obj.system.newfields[name]
+            r += format_field_list(singular, plural, fields)
         for kind, fieldlist in self.unknowns.items():
             r += format_desc_list(f"Unknown Field: {kind}", fieldlist)
 
         return tags.transparent(*r)
+
+_NEWFIELD_NAME_PATTERN = re.compile(r'[a-z][a-z0-9_]*')
+
+def _register_newfield(source: model.Documentable, field: Field) -> None:
+    """
+    Register a custom field from a C{newfield} field.
+    The field argument is the name of the new field. Its body is used as heading:
+    when it contains a comma, the first part is the singular heading and the rest
+    is the plural heading.
+    """
+    system = source.system
+    name = field.arg.lower() if field.arg is not None else ''
+    if not name:
+        field.report("Missing field name in newfield field")
+        return
+    if not _NEWFIELD_NAME_PATTERN.fullmatch(name):
+        field.report(f"Invalid field name in newfield field: {name!r}")
+        return
+    if name in system.newfields:
+        origin = system._newfield_origins.get(name)
+        if origin is not None and origin[0] is source and origin[1] == field.lineno:
+            return  # The same declaration is being processed again.
+        field.report(f"Field '{name}' is already defined")
+        return
+    if hasattr(FieldHandler, 'handle_' + name):
+        field.report(f"Cannot redefine built-in field '{name}'")
+        return
+    label = ' '.join(field.body.to_text().split())
+    singular, _, plural = label.partition(',')
+    singular = singular.strip()
+    plural = plural.strip() or singular
+    if not singular:
+        field.report("Missing field label in newfield field")
+        return
+    system.newfields[name] = (singular, plural)
+    system._newfield_origins[name] = (source, field.lineno)
+
+def _register_newfields(source: model.Documentable, parsed_doc: ParsedDocstring) -> None:
+    """
+    Register the custom fields declared in C{parsed_doc}.
+    """
+    for epydoc_field in parsed_doc.fields:
+        if epydoc_field.tag() == 'newfield':
+            _register_newfield(source, Field.from_epydoc(epydoc_field, source))
 
 def reportWarnings(obj: model.Documentable, warns: Sequence[str], **kwargs:Any) -> None:
     for message in warns:
@@ -650,6 +720,7 @@ def parse_docstring(
         parsed_doc = pydoctor.epydoc.markup.plaintext.parse_docstring(doc, errs)
     if errs:
         reportErrors(source, errs, section=section)
+    _register_newfields(source, parsed_doc)
     return parsed_doc
 
 def ensure_parsed_docstring(obj: model.Documentable) -> Optional[model.Documentable]:

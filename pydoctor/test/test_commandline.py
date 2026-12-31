@@ -3,6 +3,7 @@ from io import StringIO
 from pathlib import Path
 import re
 import sys
+from textwrap import dedent
 import warnings
 import logging
 
@@ -210,6 +211,51 @@ def test_main_return_non_zero_on_warnings() -> None:
     assert exit_code == 3
     assert "__init__.py:8: Unknown field 'bad_field'" in stream.getvalue()
     assert 'report_module.py:9: Cannot find link target for "BadLink"' in stream.getvalue()
+
+
+def test_main_newfield(tmp_path: Path, capsys: CapSys) -> None:
+    """Custom fields declared with newfield work in a full HTML build."""
+    pkg = tmp_path / 'pkg'
+    pkg.mkdir()
+    (pkg / '__init__.py').write_text(dedent('''
+    """
+    Package docs.
+
+    :newfield contributor: Contributor, Contributors
+    :contributor: Package Author
+    :contributor: Other Package Author
+    """
+    __docformat__ = 'restructuredtext'
+    '''), encoding='utf-8')
+    (pkg / 'mod.py').write_text(dedent('''
+    """
+    Module docs.
+
+    :contributor: Module Author
+    """
+    __docformat__ = 'restructuredtext'
+
+    def func():
+        """
+        Function docs.
+
+        :contributor: Function Author
+        """
+    '''), encoding='utf-8')
+    out = tmp_path / 'html'
+    exit_code = driver.main(args=['-W', '--html-output', str(out), str(pkg)])
+    captured = capsys.readouterr().out
+    assert exit_code == 0, captured
+    assert 'Unknown field' not in captured
+    pkg_html = (out / 'pkg.html').read_text(encoding='utf-8')
+    mod_html = (out / 'pkg.mod.html').read_text(encoding='utf-8')
+    assert 'Contributors' in pkg_html
+    assert 'Package Author' in pkg_html
+    assert 'Other Package Author' in pkg_html
+    assert 'Contributor' in mod_html
+    assert 'Module Author' in mod_html
+    assert 'Function Author' in mod_html
+    assert 'Unknown Field' not in mod_html
 
 
 @pytest.mark.skipif("platform.python_implementation() == 'PyPy' and platform.system() == 'Windows'")

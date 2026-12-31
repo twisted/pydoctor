@@ -102,6 +102,7 @@ in development
   no longer varies with ``PYTHONHASHSEED`` (fixes issue #138).
 * A variable that has a type annotation will not be considered an alias.
 * Add button to show/hide docstest prompts.
+* Add support for custom fields declared with the epydoc-style ``newfield`` field (issue #456).
 
 pydoctor 25.10.1
 ^^^^^^^^^^^^^^^^

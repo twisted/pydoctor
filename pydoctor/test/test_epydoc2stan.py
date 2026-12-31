@@ -1677,6 +1677,162 @@ def test_yields_field(capsys: CapSys) -> None:
 def insert_break_points(t:str) -> str:
     return flatten(epydoc2stan.insert_break_points(t))
 
+def test_newfield_restructuredtext(capsys: CapSys) -> None:
+    """Custom fields can be declared once and used in several RST docstrings."""
+    mod = fromText('''
+    """
+    Module docs.
+
+    :newfield contributor: Contributor, Contributors (Alphabetical Order)
+    :newfield tag: Tag
+    :contributor: Alice
+    :contributor:
+        Bob, with
+        multiple lines.
+    :contributor:
+    :tag: one
+    :tag: two
+    :note: A built-in field.
+    """
+    __docformat__ = 'restructuredtext'
+
+    def func():
+        """
+        Function docs.
+
+        :contributor: Carol
+        """
+    ''', modname='test')
+    html = ''.join(docstring2html(mod).splitlines())
+    assert '<td class="fieldName" colspan="2">Contributors (Alphabetical Order)</td>' in html
+    assert '<td colspan="2">Alice</td>' in html
+    assert '<td colspan="2">Bob, with' in html
+    assert 'multiple lines.</td>' in html
+    assert '<tr><td colspan="2"></td></tr>' in html
+    assert '<td class="fieldName" colspan="2">Tag</td>' in html
+    assert '<td colspan="2">one</td>' in html
+    assert '<td colspan="2">two</td>' in html
+    assert 'Unknown' not in html
+    assert html.index('A built-in field.') < html.index('Contributors (Alphabetical Order)')
+    assert summary2html(mod) == 'Module docs.'
+    assert capsys.readouterr().out == ''
+
+    func_html = ''.join(docstring2html(mod.contents['func']).splitlines())
+    assert '<td class="fieldName" colspan="2">Contributor</td>' in func_html
+    assert '<td colspan="2">Carol</td>' in func_html
+    assert capsys.readouterr().out == ''
+
+def test_newfield_epytext_and_case(capsys: CapSys) -> None:
+    """New fields are case-insensitive and can be used before their declaration."""
+    mod = fromText('''
+    """
+    Module docs.
+
+    @CONTRIBUTOR: Before declaration.
+    @NewField Contributor: Contributor, Contributors
+    @contributor: After declaration.
+    """
+    ''', modname='test')
+    html = ''.join(docstring2html(mod).splitlines())
+    assert '<td class="fieldName" colspan="2">Contributors</td>' in html
+    assert '<td colspan="2">Before declaration.</td>' in html
+    assert '<td colspan="2">After declaration.</td>' in html
+    assert 'Unknown' not in html
+    assert capsys.readouterr().out == ''
+
+def test_newfield_inherited_docstring(capsys: CapSys) -> None:
+    """A declared field can be used in an inherited docstring."""
+    mod = fromText('''
+    """
+    Module docs.
+
+    :newfield reviewer: Reviewer, Reviewers
+    """
+    __docformat__ = 'restructuredtext'
+
+    class Base:
+        def method(self):
+            """
+            Base docs.
+
+            :reviewer: Base reviewer.
+            """
+    class Sub(Base):
+        def method(self):
+            pass
+    ''', modname='test')
+    base_method = mod.contents['Base'].contents['method']
+    sub_method = mod.contents['Sub'].contents['method']
+    base_html = ''.join(docstring2html(base_method).splitlines())
+    sub_html = ''.join(docstring2html(sub_method).splitlines())
+    assert '<td class="fieldName" colspan="2">Reviewer</td>' in base_html
+    assert '<td colspan="2">Base reviewer.</td>' in base_html
+    assert sub_html == base_html
+    assert capsys.readouterr().out == ''
+
+def test_newfield_unknown_field_still_reported(capsys: CapSys) -> None:
+    """Fields that were never declared as new fields are still unknown."""
+    mod = fromText('''
+    """
+    Module docs.
+
+    :newfield known: Known
+    :known: Known value.
+    :unknown: Unknown value.
+    """
+    __docformat__ = 'restructuredtext'
+    ''', modname='test')
+    html = ''.join(docstring2html(mod).splitlines())
+    assert '<td class="fieldName" colspan="2">Known</td>' in html
+    assert '<td colspan="2">Known value.</td>' in html
+    assert 'Unknown Field: unknown' in html
+    assert capsys.readouterr().out == "test:7: Unknown field 'unknown'\n"
+
+def test_newfield_invalid_declarations(capsys: CapSys) -> None:
+    """Invalid, duplicate and built-in new field declarations are rejected."""
+    mod = fromText('''
+    """
+    Module docs.
+
+    :newfield: Missing name.
+    :newfield foo:
+    :newfield bad name: Bad
+    :newfield bad-name: Bad
+    :newfield 1bad: Bad
+    :newfield param: Not allowed
+    :newfield duplicate: First, Firsts
+    :newfield duplicate: Second
+    :duplicate: value
+    """
+    __docformat__ = 'restructuredtext'
+
+    def func(x):
+        """
+        Function docs.
+
+        :param x: Built-in fields still work.
+        """
+    ''', modname='test')
+    html = ''.join(docstring2html(mod).splitlines())
+    assert capsys.readouterr().out == (
+        "test:5: Missing field name in newfield field\n"
+        "test:6: Missing field label in newfield field\n"
+        "test:7: Invalid field name in newfield field: 'bad name'\n"
+        "test:8: Invalid field name in newfield field: 'bad-name'\n"
+        "test:9: Invalid field name in newfield field: '1bad'\n"
+        "test:10: Cannot redefine built-in field 'param'\n"
+        "test:12: Field 'duplicate' is already defined\n"
+        )
+    assert '<td class="fieldName" colspan="2">First</td>' in html
+    assert '<td colspan="2">value</td>' in html
+    assert 'Unknown' not in html
+    assert capsys.readouterr().out == ''
+
+    func_html = ''.join(docstring2html(mod.contents['func']).splitlines())
+    assert '<td class="fieldName" colspan="2">Parameters</td>' in func_html
+    assert '<td class="fieldArgDesc">Built-in fields still work.</td>' in func_html
+    assert capsys.readouterr().out == ''
+
 def test_insert_break_points_identity() -> None:
     """
     No break points are introduced for values containing a single world.
