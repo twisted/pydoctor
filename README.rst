@@ -8,7 +8,7 @@ pydoctor
   :target: https://github.com/twisted/pydoctor/actions/workflows/unit.yaml
 
 .. image:: https://codecov.io/gh/twisted/pydoctor/branch/master/graph/badge.svg
-  :target: https://github.com/twisted/pydoctor
+  :target: https://codecov.io/gh/twisted/pydoctor
 
 .. image:: https://img.shields.io/badge/-documentation-blue
   :target: https://pydoctor.readthedocs.io/
