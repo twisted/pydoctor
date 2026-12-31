@@ -73,6 +73,8 @@ What's New?
 in development
 ^^^^^^^^^^^^^^
 
+* Drop support for Python 3.9.
+* When option ``-W/--warnings-as-errors`` is used, pydoctor exits with code 3 when it issues any warning.
 * Better ``attrs`` support: generate precise ``__init__`` method from analyzed fields, supports 
   principal ``attrs`` idioms: 
 
@@ -96,7 +98,10 @@ in development
 * Add project version on each HTML page.
 * When an  intersphinx inventory file fails to read, exit with code 2 and do not print the whole stack trace by default. 
   The -v flag will log exceptions' tracebacks.
-
+* Make HTML output reproducible when multiple source paths are passed: the guessed project name
+  no longer varies with ``PYTHONHASHSEED`` (fixes issue #138).
+* A variable that has a type annotation will not be considered an alias.
+* Add button to show/hide docstest prompts.
 
 pydoctor 25.10.1
 ^^^^^^^^^^^^^^^^
