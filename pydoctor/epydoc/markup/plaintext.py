@@ -30,9 +30,13 @@ def parse_docstring(docstring: str, errors: List[ParseError]) -> ParsedDocstring
     """
     return ParsedPlaintextDocstring(docstring)
 
-def get_parser(_: ObjClass | None) -> ParserFunction:
+def get_parser(_: ObjClass | None, *,
+               enable_unsecure_directives: bool = False) -> ParserFunction:
     """
     Just return the L{parse_docstring} function. 
+
+    The C{enable_unsecure_directives} argument is ignored; it only applies
+    to reStructuredText-based docformats.
     """
     return parse_docstring
 

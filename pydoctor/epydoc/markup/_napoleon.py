@@ -4,6 +4,8 @@ L{pydoctor.epydoc.markup.numpy} and L{pydoctor.epydoc.markup.google}.
 """
 from __future__ import annotations
 
+import functools
+
 from pydoctor.epydoc.markup import ObjClass, ParsedDocstring, ParseError, processtypes
 from pydoctor.epydoc.markup import restructuredtext
 from pydoctor.napoleon.docstring import GoogleDocstring, NumpyDocstring
@@ -21,11 +23,15 @@ class NapoelonDocstringParser:
     will be parsed differently.
     """
 
-    def __init__(self, objclass: ObjClass | None = None):
+    def __init__(self, objclass: ObjClass | None = None, *,
+                 enable_unsecure_directives: bool = False):
         """
         @param objclass: Class of the documentable object we're parsing the docstring for.
+        @param enable_unsecure_directives: Whether to enable docutils features
+            that are disabled by default for security reasons.
         """
         self.objclass = objclass
+        self.enable_unsecure_directives = enable_unsecure_directives
 
     def parse_google_docstring(
         self, docstring: str, errors: list[ParseError]
@@ -69,9 +75,8 @@ class NapoelonDocstringParser:
 
         return self._parse_docstring_obj(docstring_obj, errors)
 
-    @staticmethod
     def _parse_docstring_obj(
-        docstring_obj: GoogleDocstring, errors: list[ParseError]
+        self, docstring_obj: GoogleDocstring, errors: list[ParseError]
     ) -> ParsedDocstring:
         """
         Helper method to parse L{GoogleDocstring} or L{NumpyDocstring} objects.
@@ -80,4 +85,6 @@ class NapoelonDocstringParser:
         for warn, lineno in docstring_obj.warnings:
             errors.append(ParseError(warn, lineno, is_fatal=False))
         # Get the converted reST string and parse it with docutils
-        return processtypes(restructuredtext.parse_docstring)(str(docstring_obj), errors)
+        parse = functools.partial(restructuredtext.parse_docstring,
+                                  enable_unsecure_directives=self.enable_unsecure_directives)
+        return processtypes(parse)(str(docstring_obj), errors)

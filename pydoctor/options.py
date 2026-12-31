@@ -106,6 +106,14 @@ def get_parser() -> ArgumentParser:
         choices=_docformat_choices,
         help=("Format used for parsing docstrings. "
              f"Supported values: {', '.join(_docformat_choices)}"), metavar='FORMAT')
+    parser.add_argument(
+        '--enable-unsecure-directives', dest='enable_unsecure_directives',
+        action='store_true', default=False,
+        help=("Enable the docutils 'raw' directive and role, and features that "
+              "insert external files, such as the 'include' directive. These are "
+              "disabled by default because they can inject arbitrary HTML and read "
+              "files accessible to the pydoctor process. Only enable this option "
+              "when all parsed docstrings are trusted."))
     parser.add_argument('--theme', dest='theme', default='classic', 
         choices=list(get_themes()) ,
         help=("The theme to use when building your API documentation. "),
@@ -457,6 +465,7 @@ class Options:
     makeintersphinx:        bool                                    = attr.ib()
     prependedpackage:       Optional[str]                           = attr.ib()
     docformat:              str                                     = attr.ib()
+    enable_unsecure_directives: bool                                = attr.ib()
     theme:                  str                                     = attr.ib()
     processtypes:           bool                                    = attr.ib()
     templatedir:            List[Path]                              = attr.ib(converter=_convert_templatedir)

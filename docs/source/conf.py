@@ -136,6 +136,8 @@ pydoctor_args = {
         '--sidebar-toc-depth=3',
         '--project-url=../restructuredtext.html',
         '--process-types',
+        # The demo uses the raw directive, so enable it for this trusted source.
+        '--enable-unsecure-directives',
         f'{_pydoctor_root}/docs/restructuredtext_demo',
         ] + _common_args,
     'numpy_demo': [ # no need to pass --docformat here, we use __docformat__

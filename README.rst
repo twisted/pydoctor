@@ -75,6 +75,13 @@ in development
 
 * Drop support for Python 3.9.
 * When option ``-W/--warnings-as-errors`` is used, pydoctor exits with code 3 when it issues any warning.
+* The docutils ``raw`` directive and role, and features that insert external files such as
+  the ``include`` directive, are now disabled by default when parsing docstrings.
+  Use the new ``--enable-unsecure-directives`` option to enable them for trusted docstrings.
+  Docutils configuration files are not read while parsing docstrings, so they cannot
+  override these defaults.
+  See the `Docutils security documentation <https://www.docutils.org/docs/howto/security.html>`_
+  for more information.
 * Better ``attrs`` support: generate precise ``__init__`` method from analyzed fields, supports 
   principal ``attrs`` idioms: 
 

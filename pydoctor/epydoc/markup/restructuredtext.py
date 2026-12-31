@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING, Any, Iterable, List, Optional, Sequence, Set, 
 if TYPE_CHECKING:
     from typing import TypeAlias
     
+import functools
 import re
 from docutils import nodes
 
@@ -80,6 +81,8 @@ CONSOLIDATED_DEFLIST_FIELDS = ['param', 'arg', 'var', 'ivar', 'cvar', 'keyword']
 
 def parse_docstring(docstring: str, 
                     errors: List[ParseError], 
+                    *,
+                    enable_unsecure_directives: bool = False,
                     ) -> ParsedDocstring:
     """
     Parse the given docstring, which is formatted using
@@ -89,6 +92,9 @@ def parse_docstring(docstring: str,
     @param docstring: The docstring to parse
     @param errors: A list where any errors generated during parsing
         will be stored.
+    @param enable_unsecure_directives: Whether to enable the docutils
+        C{raw} directive and role, and features that insert external files,
+        such as the C{include} directive. These are disabled by default.
     """
     writer = _DocumentPseudoWriter()
     reader = _EpydocReader(errors) # Outputs errors to the list.
@@ -102,7 +108,14 @@ def parse_docstring(docstring: str,
     publish_string(docstring, writer=writer, reader=reader,
                    settings_overrides={'report_level':10000,
                                        'halt_level':10000,
-                                       'warning_stream':None})
+                                       'warning_stream':None,
+                                       # Disable docutils features that can
+                                       # inject raw HTML or read external files.
+                                       'raw_enabled':enable_unsecure_directives,
+                                       'file_insertion_enabled':enable_unsecure_directives,
+                                       # A docutils configuration file must not
+                                       # override the settings above.
+                                       '_disable_config':True})
 
     document = writer.document
     visitor = _SplitFieldsTranslator(document, errors)
@@ -110,10 +123,16 @@ def parse_docstring(docstring: str,
 
     return ParsedRstDocstring(document, visitor.fields)
 
-def get_parser(_: ObjClass | None) -> ParserFunction:
+def get_parser(_: ObjClass | None, *,
+               enable_unsecure_directives: bool = False) -> ParserFunction:
     """
     Get the L{parse_docstring} function. 
+
+    @param enable_unsecure_directives: Whether to enable docutils features
+        that are disabled by default for security reasons.
     """
+    if enable_unsecure_directives:
+        return functools.partial(parse_docstring, enable_unsecure_directives=True)
     return parse_docstring
 
 class OptimizedReporter(Reporter):

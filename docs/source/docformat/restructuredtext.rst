@@ -84,6 +84,15 @@ to the ``module.Example`` class, simply put backticks around it, typing::
 Directives
 ----------
 
+.. warning::
+    For security reasons, the docutils ``raw`` directive and role, and features that
+    insert external files such as the ``include`` directive, are disabled by default
+    when parsing docstrings. If you trust the docstrings of the project you document and
+    need these features, pass the ``--enable-unsecure-directives`` option. See the
+    `Docutils security documentation <https://www.docutils.org/docs/howto/security.html>`_
+    for details. Docutils configuration files are not read while parsing docstrings,
+    so they cannot override these defaults.
+
 Here is a list of the supported ReST directives by package of origin:
 
 - `docutils`: ``.. include::``, ``.. contents::``, ``.. image::``,
