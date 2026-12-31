@@ -150,8 +150,13 @@ class _EpydocLinker(DocstringLinker):
 
     def link_xref(self, target: str, label: "Flattenable", lineno: int) -> Tag:
         xref: "Flattenable"
+        relative = target.startswith('.')
+        if relative:
+            # A leading dot asks for the current object's namespace first
+            # (Sphinx target prefix).
+            target = target.lstrip('.')
         try:
-            resolved = self._resolve_identifier_xref(target, lineno)
+            resolved = self._resolve_identifier_xref(target, lineno, relative=relative)
         except LookupError:
             xref = tags.transparent(label)
         else:
@@ -164,7 +169,9 @@ class _EpydocLinker(DocstringLinker):
 
     def _resolve_identifier_xref(self,
             identifier: str,
-            lineno: int
+            lineno: int,
+            *,
+            relative: bool = False,
             ) -> Union[str, 'model.Documentable']:
         """
         Resolve a crossreference link to a Python identifier.
@@ -175,6 +182,8 @@ class _EpydocLinker(DocstringLinker):
             should be linked to.
         @param lineno: The line number within the docstring at which the
             crossreference is located.
+        @param relative: When True, search in the current object's namespace
+            before global names (Sphinx target prefix C{.}).
         @return: The referenced object within our system, or the URL of
             an external target (found via Intersphinx).
         @raise LookupError: If C{identifier} could not be resolved.
@@ -182,53 +191,70 @@ class _EpydocLinker(DocstringLinker):
 
         # There is a lot of DWIM here. Look for a global match first,
         # to reduce the chance of a false positive.
+        # A relative target reverses this order and searches the context
+        # where the reference was used first.
 
-        # Check if 'identifier' is the fullName of an object.
-        target = self.obj.system.objForFullName(identifier)
-        if target is not None:
-            return target
-
-        # Check if the fullID exists in an intersphinx inventory.
         fullID = self.obj.expandName(identifier)
-        target_url = self.look_for_intersphinx(fullID)
-        if not target_url:
-            # FIXME: https://github.com/twisted/pydoctor/issues/125
-            # expandName is unreliable so in the case fullID fails, we
-            # try our luck with 'identifier'.
-            target_url = self.look_for_intersphinx(identifier)
-        if target_url:
-            return target_url
 
-        # Since there was no global match, go look for the name in the
-        # context where it was used.
-
-        # Check if 'identifier' refers to an object by Python name resolution
-        # in our context. Walk up the object tree and see if 'identifier' refers
-        # to an object by Python name resolution in each context.
-        src: Optional['model.Documentable'] = self.obj
-        while src is not None:
-            target = src.resolveName(identifier)
+        def look_for_global_target() -> Union[str, 'model.Documentable', None]:
+            # Check if 'identifier' is the fullName of an object.
+            target = self.obj.system.objForFullName(identifier)
             if target is not None:
                 return target
-            src = src.parent
 
-        # Walk up the object tree again and see if 'identifier' refers to an
-        # object in an "uncle" object.  (So if p.m1 has a class C, the
-        # docstring for p.m2 can say L{C} to refer to the class in m1).
-        # If at any level 'identifier' refers to more than one object, complain.
-        src = self.obj
-        while src is not None:
-            target = self.look_for_name(identifier, src.contents.values(), lineno)
-            if target is not None:
-                return target
-            src = src.parent
+            # Check if the fullID exists in an intersphinx inventory.
+            target_url = self.look_for_intersphinx(fullID)
+            if not target_url:
+                # FIXME: https://github.com/twisted/pydoctor/issues/125
+                # expandName is unreliable so in the case fullID fails, we
+                # try our luck with 'identifier'.
+                target_url = self.look_for_intersphinx(identifier)
+            return target_url or None
 
-        # Examine every module and package in the system and see if 'identifier'
-        # names an object in each one.  Again, if more than one object is
-        # found, complain.
-        target = self.look_for_name(
-            # System.objectsOfType now supports passing the type as string.
-            identifier, self.obj.system.objectsOfType('pydoctor.model.Module'), lineno)
+        def look_for_context_target() -> Optional['model.Documentable']:
+            # Check if 'identifier' refers to an object by Python name resolution
+            # in our context. Walk up the object tree and see if 'identifier' refers
+            # to an object by Python name resolution in each context.
+            src: Optional['model.Documentable'] = self.obj
+            while src is not None:
+                target = src.resolveName(identifier)
+                if target is not None:
+                    return target
+                src = src.parent
+            return None
+
+        def look_for_other_target() -> Optional['model.Documentable']:
+            # Walk up the object tree again and see if 'identifier' refers to an
+            # object in an "uncle" object.  (So if p.m1 has a class C, the
+            # docstring for p.m2 can say L{C} to refer to the class in m1).
+            # If at any level 'identifier' refers to more than one object, complain.
+            src: Optional['model.Documentable'] = self.obj
+            while src is not None:
+                target = self.look_for_name(identifier, src.contents.values(), lineno)
+                if target is not None:
+                    return target
+                src = src.parent
+
+            # Examine every module and package in the system and see if 'identifier'
+            # names an object in each one.  Again, if more than one object is
+            # found, complain.
+            return self.look_for_name(
+                # System.objectsOfType now supports passing the type as string.
+                identifier, self.obj.system.objectsOfType('pydoctor.model.Module'), lineno)
+
+        target: Union[str, 'model.Documentable', None]
+        if relative:
+            target = look_for_context_target()
+            if target is None:
+                target = look_for_global_target()
+        else:
+            target = look_for_global_target()
+            if target is None:
+                target = look_for_context_target()
+
+        if target is None:
+            target = look_for_other_target()
+
         if target is not None:
             return target
 

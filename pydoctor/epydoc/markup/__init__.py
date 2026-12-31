@@ -208,7 +208,7 @@ class ParsedDocstring(abc.ABC):
     def to_text(self) -> str:
         """
         Translate this docstring to a string.
-        The default implementation depends on L{to_node}.
+        The default implementation depends on L{to_node()}.
         """
         doc = self.to_node()
         return ''.join(node2stan.gettext(doc))
@@ -321,7 +321,8 @@ class DocstringLinker(Protocol):
         even if it has to look in places where Python itself would not.
 
         @param target: The name of the Python identifier that
-            should be linked to.
+            should be linked to. A leading dot searches the current
+            object's namespace first (Sphinx target prefix C{.}).
         @param label: The label to show for the link.
         @param lineno: The line number within the docstring at which the
             crossreference is located.
@@ -351,8 +352,8 @@ def append_warnings(warns:List[str], errs:List['ParseError'], lineno:int) -> Non
     """
     Utility method to create non fatal L{ParseError}s and append them to the provided list.
 
-    @param warns: The warnings strings.
-    @param errs: The list of errors.
+    @param warns: The warnings strings
+    @param errs: The list of errors
     """
     for warn in warns:
         errs.append(ParseError(warn, linenum=lineno, is_fatal=False))
